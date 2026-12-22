@@ -39,3 +39,20 @@ def bloch_hamiltonian(k, phi, p, q, lam=1.0, t=1.0):
     np.add.at(h, (j, jn), -t * np.exp(1j * k))
     np.add.at(h, (jn, j), -t * np.exp(-1j * k))
     return h
+
+
+
+
+def bloch_batch(k, phi, p, q, lam=1.0, t=1.0):
+    """Many q x q Bloch matrices at once (same matrix as `bloch_hamiltonian`).
+
+    k and phi may be numbers or arrays; they are broadcast against each other,
+    and the result has shape (k.shape, q, q), ready for np.linalg.eigvalsh."""
+    k, phi = np.broadcast_arrays(np.asarray(k, float), np.asarray(phi, float))
+    j = np.arange(q)
+    jn = (j + 1) % q
+    h = np.zeros(k.shape + (q, q), dtype=complex)
+    h[..., j, j] = 2.0 * lam * np.cos(2.0 * np.pi * p * j / q + phi[..., None])
+    h[..., j, jn] += -t * np.exp(1j * k)[..., None]
+    h[..., jn, j] += -t * np.exp(-1j * k)[..., None]
+    return h

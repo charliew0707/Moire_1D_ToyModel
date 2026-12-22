@@ -3,10 +3,13 @@ observables.py  --  quantities computed from spectra and eigenstates
 Author: Charlie Wade, MS CCNY
 
 Stage 2: integrated density of states (IDS), density of states (DOS), gaps.
+Stage 3: inverse participation ratio (IPR) and localization length.
+Stage 4: band edges of the periodic approximants p/q (the butterfly).
 """
 import numpy as np
-from moire.models import GOLDEN
+from math import gcd
 from moire.numerics import derivative, interp_linear, line_fit
+from moire.models import GOLDEN, bloch_batch
 
 
 def ids_on_grid(levels, e_grid):
@@ -119,3 +122,43 @@ def localization_length(Z, fit_method="own", **kw):
     for j in range(Z.shape[1]):
         rates += decay_rates(Z[:, j], fit_method=fit_method, **kw)
     return 2.0 / np.median(rates), len(rates)
+
+
+
+
+
+# ----------------------------------------------------------------------------
+#  Stage 4: periodic approximants and the butterfly
+# ----------------------------------------------------------------------------
+def rational_approximants(qmax):
+    """All fractions p/q in (0,1) with gcd(p,q) = 1 and 2 <= q <= qmax."""
+    return [(p, q) for q in range(2, qmax + 1) for p in range(1, q) if gcd(p, q) == 1]
+
+
+def fibonacci_approximants(qmax):
+    """1/2, 2/3, 3/5, 5/8, ... : ratios of Fibonacci numbers, the rational
+    approximants of the golden mean beta = 0.618..."""
+    f = [1, 2]
+    while f[-1] + f[-2] <= qmax:
+        f.append(f[-1] + f[-2])
+    return [(f[i - 1], f[i]) for i in range(1, len(f))]
+
+
+def band_edges(p, q, lam=1.0, n=5):
+    """Lowest and highest energy of each of the q bands of the approximant p/q.
+
+    The spectrum is periodic in both k and phi with period 2 pi / q, so it is
+    enough to scan one cell [0, 2 pi/q]^2.  The band edges sit at its
+    high-symmetry points (corner and centre), so a small ODD grid, which
+    contains both, already gives them exactly.  All n*n Bloch matrices are
+    diagonalised in one call."""
+    g = np.linspace(0.0, 2.0 * np.pi / q, n)
+    h = bloch_batch(g[:, None], g[None, :], p, q, lam)
+    E = np.linalg.eigvalsh(h).reshape(-1, q)
+    return E.min(axis=0), E.max(axis=0)
+
+
+def total_bandwidth(p, q, lam=1.0, n=5):
+    """Sum of the widths of all q bands."""
+    lo, hi = band_edges(p, q, lam, n)
+    return float(np.sum(hi - lo))
