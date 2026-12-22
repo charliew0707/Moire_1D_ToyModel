@@ -1,0 +1,87 @@
+% common.tex -- shared preamble for the three reports
+% Author: Charlie Wade, MS CCNY
+%
+% Usage (first lines of each report):
+%   \documentclass[11pt]{article}
+%   \IfFileExists{common.tex}{\input{common}}{\input{paper/common}}
+%
+% Works with plain pdfLaTeX (Overleaf default).  All figures are black and white.
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=0.95in]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{microtype}
+\usepackage[font=small,labelfont=bf,format=hang]{caption}
+\usepackage[most]{tcolorbox}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=black]{hyperref}
+
+\graphicspath{{../figures/}{figures/}{../../figures/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.1}
+\setcounter{secnumdepth}{2}
+% let floats sit more freely, which avoids big blank areas
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.7}
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+
+% ---- macros -----------------------------------------------------------------
+\newcommand{\ii}{\mathrm{i}}
+\newcommand{\ee}{\mathrm{e}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\ket}[1]{\lvert #1\rangle}
+\newcommand{\bra}[1]{\langle #1\rvert}
+\newcommand{\braket}[2]{\langle #1\vert #2\rangle}
+\newcommand{\IPR}{\mathrm{IPR}}
+\newcommand{\IDS}{\mathrm{IDS}}
+\newcommand{\frc}[1]{\operatorname{frac}\!\left(#1\right)}
+\newcommand{\code}[1]{\texttt{#1}}
+
+% ---- boxes ------------------------------------------------------------------
+% Graduate-level asides: shaded, skippable, complete derivation inside.
+\newtcolorbox{gradaside}[1][]{
+  enhanced, breakable, colback=black!6, colframe=black!70,
+  boxrule=0.6pt, arc=1.5pt, left=6pt, right=6pt, top=4pt, bottom=4pt,
+  fonttitle=\bfseries\small, title={Graduate aside\ifx\relax#1\relax\else: #1\fi},
+  coltitle=white, attach boxed title to top left={yshift=-2mm,xshift=4mm},
+  boxed title style={colback=black!70, boxrule=0pt, arc=1pt},
+  before skip=10pt, after skip=10pt, parskip=0.4em
+}
+% Worked examples you can do with pencil and paper.
+\newtcolorbox{workedexample}[1][]{
+  enhanced, breakable, colback=white, colframe=black!45,
+  boxrule=0.6pt, arc=1.5pt, left=6pt, right=6pt, top=4pt, bottom=4pt,
+  fonttitle=\bfseries\small, title={Worked example\ifx\relax#1\relax\else: #1\fi},
+  coltitle=black, colbacktitle=black!12,
+  before skip=10pt, after skip=10pt, parskip=0.4em
+}
+
+% ---- title block --------------------------------------------------------------
+% \reporttitle{Title}{Subtitle line}
+\newcommand{\reporttitle}[2]{%
+  \begin{center}
+    {\LARGE\bfseries #1\par}\vspace{0.4em}
+    {\large #2\par}\vspace{0.8em}
+    {\large Charlie Wade\par}
+    {MS, City College of New York (CCNY)\par}\vspace{0.2em}
+    {December 2026\par}\vspace{0.6em}
+    {\small Capstone project for an audited computational-physics course following M.\ Newman's
+      \emph{Computational Physics}.\par
+      Code, data and figures: \url{https://github.com/charliew0707/Moire_1D_ToyModel}\par}
+  \end{center}
+  \vspace{0.4em}\hrule\vspace{0.8em}
+}
+
+% ---- bibliography ----------------------------------------------------------------
+\renewcommand{\bibfont}{\small}
+\setlength{\bibsep}{2pt}
+\newcommand{\printrefs}{%
+  \bibliographystyle{unsrtnat}
+  \IfFileExists{refs.bib}{\bibliography{refs}}{\bibliography{paper/refs}}%
+}

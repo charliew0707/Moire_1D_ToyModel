@@ -1,0 +1,504 @@
+% explainer.tex -- Report 1: the physics explainer
+% Author: Charlie Wade, MS CCNY
+\documentclass[11pt]{article}
+\IfFileExists{common.tex}{\input{common}}{\input{paper/common}}
+
+\begin{document}
+\reporttitle{An Electron on a Moir\'e-Type Chain}{Localization, fractal bands and topological edge states in the Aubry--Andr\'e--Harper model --- a physics explainer}
+
+%==============================================================================
+\section*{Before we start}
+%==============================================================================
+Take a row of atoms and lay a second, slightly mismatched wave of potential energy on top of it, the way two combs held at a small angle make a slow beat pattern. Now ask what an electron does. The answer has three surprises. For weak mismatch the electron roams the whole chain; for strong mismatch it gets stuck near one spot, and the switch happens at one sharp value. The allowed energies shatter into a fractal, a pattern of bands inside bands. And hiding in that pattern is a whole number, a topological one, that you can read off from what happens at the \emph{ends} of the chain.
+
+This note explains all three using one model and a few hundred lines of Python. We assume you have a physics bachelor's: quantum mechanics with Dirac notation, linear algebra, Fourier series. We build the solid-state part (bands, Bloch's theorem) from scratch.
+
+\textbf{How to read it.} White boxes with a grey title bar are \emph{worked examples} small enough to do by hand. Dark-shaded boxes are \emph{graduate asides}: the full, more mature version of an argument. You can skip every aside and still follow the story. The code was built in eight numbered stages (Stage 1 to Stage 8 in the repository), and Section~\ref{sec:code} lists, stage by stage, what the numerics show and what they do not.
+
+\textbf{What this is not.} The title says ``moir\'e'', and moir\'e physics is famous because of twisted bilayer graphene, where two graphene sheets rotated by a ``magic'' angle of about $1.1^\circ$ host flat bands and superconductivity \citep{Bistritzer2011,Cao2018}. Our model is \emph{not} that. It is one-dimensional, one orbital per site, one electron at a time, with no interactions and no Dirac cones. What it shares with moir\'e systems is a single idea, two competing length scales that do not fit together, and that idea alone is enough to produce a lot of physics.
+
+\subsection*{Symbols}
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l X l@{}}
+\toprule
+Symbol & Meaning & Units / values \\
+\midrule
+$n$, $N$ & site index; number of sites in the chain & lattice spacing $=1$ \\
+$t$ & hopping energy between neighbouring sites & energy; we set $t=1$ \\
+$\lambda$ & strength of the cosine potential ($V_n=2\lambda\cos(\cdot)$) & energy \\
+$\beta$ & ratio of lattice period to potential period (the ``mismatch'') & $(\sqrt5-1)/2\approx0.618$ \\
+$p/q$ & rational approximant of $\beta$ ($p,q$ integers, no common factor) & \\
+$\phi$ & phase (offset) of the cosine & radians \\
+$\psi_n$, $E$ & amplitude of an eigenstate on site $n$; its energy & $\sum_n|\psi_n|^2=1$ \\
+$k$ & wavenumber (Bloch momentum) & radians per site \\
+$g(E)$, $\IDS(E)$ & density of states per site; integrated density of states & $\IDS\in[0,1]$ \\
+$\IPR$ & inverse participation ratio $\sum_n|\psi_n|^4$ & $1/N\ldots1$ \\
+$\xi$ & localization length & sites \\
+$W$ & strength of random (Anderson) disorder & energy \\
+$m$ & integer label of a spectral gap & \\
+$\gamma$, $C$, $\nu$ & Zak phase; Chern number of a band; Chern number of a gap & $\gamma\in(-\pi,\pi]$ \\
+$M$, $\sigma$ & number of Monte Carlo samples; their standard deviation & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+%==============================================================================
+\section{From atoms to bands}
+%==============================================================================
+\subsection{Two atoms}
+Picture an electron that can sit on one of a few atoms. If the atoms are far apart, each one has its own energy level, and the electron stays put. Bring two atoms close and the electron can tunnel between them. In the tight-binding picture we keep one state per atom, write $\psi_n$ for the amplitude to be on atom $n$, and describe tunnelling by a single number $t>0$, the \emph{hopping energy}. Hopping a neighbour's way lowers the energy of a state that spreads over both atoms (that is the whole reason molecules bind), so the Hamiltonian acts as
+\begin{equation}
+(H\psi)_n \;=\; -t\,(\psi_{n+1}+\psi_{n-1}) .
+\label{eq:hop}
+\end{equation}
+
+\begin{workedexample}[the two-site molecule]
+With two sites, $\psi=(\psi_1,\psi_2)^{\mathsf T}$ and
+\[
+H=\begin{pmatrix}0&-t\\-t&0\end{pmatrix}.
+\]
+The eigenvalues satisfy $E^2=t^2$, so $E=\mp t$. For $E=-t$ the eigenvector is $(1,1)/\sqrt2$: the electron is shared in phase between the atoms (a \emph{bonding} state). For $E=+t$ it is $(1,-1)/\sqrt2$, shared with opposite sign (\emph{antibonding}). Two atoms give two levels, split by $2t$. Remember this: \emph{coupling spreads a level into a band of width proportional to $t$}.
+\end{workedexample}
+
+\subsection{A long chain and Bloch's theorem}
+Now take $N$ atoms in a ring, so that site $N+1$ is site $1$ again. Every site looks the same, which means shifting everything by one site, $(T\psi)_n=\psi_{n+1}$, leaves $H$ unchanged: $T$ and $H$ commute, so they share eigenvectors. The eigenvalues of $T$ are phases, $\ee^{\ii k}$ (since $T^N=1$), so an eigenstate has $\psi_{n+1}=\ee^{\ii k}\psi_n$, that is
+\[
+\psi_n=\frac{\ee^{\ii kn}}{\sqrt N},\qquad k=\frac{2\pi j}{N},\quad j=0,1,\dots,N-1 .
+\]
+This is \textbf{Bloch's theorem} in its simplest form \citep{AshcroftMermin,Kittel,Simon}: in a periodic system the eigenstates are plane waves (times a function with the lattice's period, which here is trivial). Insert it in \eqref{eq:hop}:
+\begin{equation}
+E(k)\;=\;-t\,(\ee^{\ii k}+\ee^{-\ii k})\;=\;-2t\cos k .
+\label{eq:band}
+\end{equation}
+The $N$ allowed values of $k$ fill out the \textbf{band} $-2t\le E\le 2t$, of width $4t$. Near the bottom, $E\approx-2t+tk^2$, which is exactly a free particle with $\hbar^2/2m$ replaced by $t$: a strong hopping means a light electron.
+
+\subsection{Density of states}
+The \textbf{density of states} $g(E)$ counts how many levels sit near each energy, per site:
+\[
+g(E)=\int_{-\pi}^{\pi}\frac{\dd k}{2\pi}\,\delta\big(E-E(k)\big)
+=\frac{2}{2\pi}\,\frac1{|\dd E/\dd k|}=\frac{1}{\pi\sqrt{4t^2-E^2}} ,
+\]
+using $\dd E/\dd k=2t\sin k$ and $\sin k=\sqrt{1-E^2/4t^2}$. The factor 2 is because $k$ and $-k$ have the same energy. It piles up at the band edges (where $E(k)$ is flat) and dips in the middle (Fig.~\ref{fig:bands}). We will mostly use its running total, the \textbf{integrated density of states}
+\[
+\IDS(E)=\frac1N\,\#\{\text{levels with energy}\le E\},
+\]
+which climbs from $0$ to $1$ across the spectrum. Gaps in the spectrum show up as flat steps of the $\IDS$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{schem_bands.pdf}
+\caption{The tight-binding band \eqref{eq:band} (left) and its density of states (right). The DOS minimum at the band centre is $1/2\pi t$.}
+\label{fig:bands}
+\end{figure}
+
+\subsection{Open ends, and how we compute}
+Real chains have ends. For an open chain of $N$ sites the standing waves $\psi_n=\sqrt{2/(N+1)}\,\sin(kn)$ vanish at the imaginary sites $0$ and $N+1$, so $k=\pi j/(N+1)$ for $j=1,\dots,N$ and the energies are still $-2t\cos k$. We need open chains later because topology announces itself at the boundaries. Numerically, an open chain is an $N\times N$ \emph{tridiagonal} matrix: the diagonal holds the on-site energies (zero for now), and the entries just off it are $-t$. Everything in this note comes from diagonalizing such matrices.
+
+We wrote our own eigensolver for this (QR iteration with shifts, in the style of Newman, ch.~6\citep{Newman}) and checked it against the library routine. They agree to $3\times10^{-14}$ in the eigenvalues. For $N=987$ with eigenvectors our solver takes $4.3$\,s and the library $0.05$\,s, so for the heavy Monte Carlo runs we use the library one. The physics is identical.
+
+%==============================================================================
+\section{A moir\'e-type potential}
+%==============================================================================
+\subsection{Two periods that don't fit}
+Now add a potential that varies along the chain as a cosine whose period is \emph{not} the lattice spacing:
+\begin{equation}
+V_n \;=\; 2\lambda\cos\!\big(2\pi\beta n+\phi\big).
+\label{eq:potential}
+\end{equation}
+The lattice has period $1$ (in sites). The cosine has period $1/\beta$ sites. When these two lengths do not fit together, the electron sees a pattern like the slow beat you get from two close musical notes. The number $\beta$, the mismatch, is the knob that decides how bad the misfit is.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{schem_potential.pdf}
+\caption{On-site energies $V_n/2\lambda$ (dots) sampled from the cosine (grey curve). Top: $\beta=1/4$, so the pattern $1,0,-1,0$ repeats every four sites. Bottom: $\beta$ equal to the golden number, so the values never repeat.}
+\label{fig:potential}
+\end{figure}
+
+\subsection{Rational versus irrational}
+If $\beta=p/q$ is a fraction in lowest terms, then $2\pi\beta q=2\pi p$ and $V_{n+q}=V_n$: the potential, and therefore the whole chain, repeats every $q$ sites. We are back to a periodic crystal, just with a bigger unit cell of $q$ atoms (top of Fig.~\ref{fig:potential}). Bloch's theorem applies and gives $q$ bands.
+
+If $\beta$ is irrational, the pattern never repeats exactly, and yet it is not random: given the formula, every value is determined. Such a structure is called \textbf{quasiperiodic}. It is ordered without being periodic, which is the same loophole that quasicrystals use. Keep the distinction in mind: later we compare it with genuinely random disorder, and the results differ in an instructive way.
+
+\subsection{The golden number}
+We take
+\[
+\beta=\frac{\sqrt5-1}{2}=0.6180339\ldots,\qquad \beta^2+\beta-1=0 .
+\]
+Dividing the equation by $\beta$ gives $\beta=1/(1+\beta)$; substituting that into itself repeatedly gives the continued fraction $\beta=1/(1+1/(1+1/(1+\cdots)))$. Cutting this off at successive steps gives the best fractions for $\beta$:
+\[
+\frac12,\ \frac23,\ \frac35,\ \frac58,\ \frac8{13},\ \dots=\frac{F_{k-1}}{F_k},
+\]
+ratios of consecutive Fibonacci numbers. The error shrinks as $|\beta-p/q|\approx1/(\sqrt5\,q^2)$ (Fig.~\ref{fig:golden}), which is the slowest rate that any irrational number can manage. That is the sense in which $\beta$ is ``the most irrational number'', and it is why the golden mean is the standard choice for studying quasiperiodic effects. It is also the reason we will study $\beta$ through its \emph{approximants} $p/q$: each one is a periodic crystal we can solve exactly, and they close in on the real thing. We choose chain lengths $N=89,144,233,377,610,987$ (Fibonacci numbers) so that the chain length equals the denominator $q$ of a good approximant, that is, the chain is exactly one period of it.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{schem_golden.pdf}
+\caption{Left: the fractions $p/q$ converge to $\beta$ (dashed). Right: the error against the denominator $q$, with the theoretical rate $1/(\sqrt5 q^2)$.}
+\label{fig:golden}
+\end{figure}
+
+\subsection{What the phase $\phi$ does}
+Shifting the whole chain by $s$ sites changes $\cos(2\pi\beta n+\phi)$ into $\cos(2\pi\beta n+\phi+2\pi\beta s)$: a translation is the same thing as a change of $\phi$. For irrational $\beta$ the numbers $2\pi\beta s\bmod 2\pi$ come arbitrarily close to every angle, so in a very long chain \emph{every} $\phi$ appears somewhere, and the bulk properties cannot depend on $\phi$. What $\phi$ does change is what a finite open chain looks like at its ends. That freedom turns out to be a gift: in Section~\ref{sec:topology} we use $\phi$ as a dial and watch states move through the gaps.
+
+\subsection{The model in one line}
+Putting hopping and the potential together gives the \textbf{Aubry--Andr\'e--Harper (AAH) model} \citep{Harper1955,AubryAndre1980}:
+\begin{equation}
+\boxed{\;-t\,(\psi_{n+1}+\psi_{n-1})\;+\;2\lambda\cos(2\pi\beta n+\phi)\,\psi_n \;=\; E\,\psi_n\;}
+\label{eq:AAH}
+\end{equation}
+On a finite chain this is the matrix eigenvalue problem for a tridiagonal $N\times N$ matrix with diagonal $2\lambda\cos(2\pi\beta n+\phi)$ and off-diagonal $-t$. We set $t=1$ and treat $\lambda/t$ as the one real parameter. It has been realised in the lab with ultracold atoms in two overlapping optical lattices \citep{Roati2008} and in photonic waveguide arrays \citep{Kraus2012}.
+
+%==============================================================================
+\section{Localization: where does the electron live?}
+\label{sec:loc}
+%==============================================================================
+\subsection{Extended and localized states}
+An eigenstate is \textbf{extended} if $|\psi_n|^2$ is spread over the whole chain, like the plane waves above, and \textbf{localized} if it is concentrated near one site $n_0$ and dies off exponentially,
+\[
+|\psi_n|\sim \ee^{-|n-n_0|/\xi} ,
+\]
+where $\xi$ is the \textbf{localization length}. An extended state can carry current from one end to the other; a localized state cannot. A single number that tells them apart is the \textbf{inverse participation ratio},
+\[
+\IPR=\sum_n|\psi_n|^4 .
+\]
+If the state is spread evenly over $L$ sites ($|\psi_n|^2=1/L$ there), then $\IPR=L\cdot L^{-2}=1/L$. A state on a single site has $\IPR=1$. So in a chain of $N$ sites: extended means $\IPR\sim1/N$, so $N\cdot\IPR$ stays constant as the chain grows; localized means $\IPR$ is set by $\xi$ and stops depending on $N$.
+
+\begin{workedexample}[IPR of the empty chain]
+For $\lambda=0$ the eigenstates are $\psi_n=\sqrt{2/(N+1)}\sin(kn)$, so
+\[
+\IPR=\frac{4}{(N+1)^2}\sum_n\sin^4(kn)\;\approx\;\frac{4}{N^2}\cdot\frac{3N}{8}=\frac{3}{2N},
+\]
+since the average of $\sin^4$ over a period is $3/8$. Thus $N\cdot\IPR\to1.5$, not $1$: a standing wave is bunchier than a flat profile. Our code gives $1.4897,\,1.4974,\,1.4990$ for $N=144,377,987$. This is the benchmark for ``fully extended''.
+\end{workedexample}
+
+\subsection{Random disorder: Anderson localization}
+The textbook way to localize an electron is disorder. Give each site a random energy $\varepsilon_n$, drawn uniformly from $[-W/2,W/2]$, so the Hamiltonian is \eqref{eq:AAH} with $2\lambda\cos(\cdots)$ replaced by $\varepsilon_n$. Anderson showed in 1958 that strong enough disorder traps the electron \citep{Anderson1958}. In one dimension the statement is stronger: \emph{every} eigenstate is localized for \emph{any} $W>0$ \citep{Abrahams1979}. The intuition is that on a line there is no way around a scatterer: a wave partially reflects off each bump, the reflected pieces interfere, and over a long enough distance the interference wins.
+
+How long is long enough? Perturbation theory gives $\xi\approx24(4t^2-E^2)/W^2$ for the decay of the amplitude, which is $96/W^2$ at band centre \citep{Thouless1979}; a careful treatment of the band centre, where $k=\pi/2$ is commensurate with the lattice, raises it to about $105/W^2$ \citep{KappusWegner1981}. Note the $W^{-2}$: for $W=t$, $\xi\approx100$ sites. Weak disorder localizes, but only over distances much longer than the lattice spacing.
+
+We tested this with a Monte Carlo ensemble (Section~\ref{sec:mc}): for each $W$ we diagonalized $40$ random chains of $N=610$ sites and fitted the decay of states with $|E|<0.5$. The product $\xi W^2$ came out between $94$ and $102$ for $W=1.5$ to $5$, with a fitted exponent $\xi\propto W^{-1.95}$ (right panel of Fig.~\ref{fig:anderson}). It sits about $5\,\%$ under $105$. The same offset appears when we apply our fit to a case where we know $\xi$ exactly (below), so we attribute it to the fitting method and not to the physics.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{stage7_anderson.pdf}
+\caption{Left: mean $\IPR$ against chain length for Anderson disorder ($W=1,2,4$; error bars are standard errors over realizations) and for the AAH chain at $\lambda=0.5t$ (open circles). The Anderson curves level off (localized); the AAH curve falls as $1/N$ (extended). Right: localization length against disorder strength, with the weak-disorder law $105/W^2$ (dashed).}
+\label{fig:anderson}
+\end{figure}
+
+\subsection{The AAH chain: localization without randomness}
+Here is the surprise. The AAH potential is perfectly deterministic, yet it also localizes the electron, and with a threshold that random disorder lacks. Aubry and Andr\'e \citep{AubryAndre1980} showed that, with $t=1$:
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item for $\lambda<t$ \emph{all} eigenstates are extended;
+\item for $\lambda>t$ \emph{all} eigenstates are localized, with the \emph{same} localization length $\xi=1/\ln(\lambda/t)$ at every energy;
+\item at $\lambda=t$ the states are neither: they are \emph{critical}.
+\end{itemize}
+There is no mobility edge, no energy at which the character changes, unlike a three-dimensional Anderson system. The whole spectrum switches at once. A rigorous proof, for irrational $\beta$ that are not too well approximated by fractions and for almost every $\phi$, is due to Jitomirskaya \citep{Jitomirskaya1999}.
+
+Figure~\ref{fig:ipr} shows what we found numerically for $N=144,377,987$. In the left panel the mean $\IPR$ for $\lambda<t$ keeps falling with $N$, but for $\lambda>t$ the three curves lie on top of each other: localized. In the right panel $N\cdot\IPR$ for $\lambda<t$ collapses too, to $2.43,\,2.49,\,2.51$ at $\lambda=0.5t$ for the three sizes: still of order $1$, just above the empty-chain $1.5$. The wave functions themselves (Fig.~\ref{fig:states}) are spread out for $\lambda=0.5t$, a peak with ragged tails at $\lambda=t$, and a single spike at $\lambda=2t$.
+
+To test $\xi=1/\ln(\lambda/t)$ we fitted the decay of $|\psi_n|^2$ (rate $2/\xi$) for localized states and compared with the formula (Fig.~\ref{fig:xi}): at $\lambda=1.5,2,3$ we get $\xi=2.32,\,1.36,\,0.86$ against $2.47,\,1.44,\,0.91$. The fit reads $5$--$6\,\%$ low in all three cases. A bias that constant points to the method (it uses the median of local decay rates, which is sensitive to the noise floor) and not to a failure of the formula, so we correct for nothing and just report it.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{stage3_ipr.pdf}
+\caption{Left: mean $\IPR$ against $\lambda/t$ for three chain lengths. Right: $N\times$ mean $\IPR$, which collapses for $\lambda<t$. The dashed line marks the transition at $\lambda=t$.}
+\label{fig:ipr}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{stage3_states.pdf}
+\caption{A mid-spectrum eigenstate $|\psi_n|^2$ for $N=610$ at three values of $\lambda$: extended, critical and localized (note the different vertical scales).}
+\label{fig:states}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{stage3_xi.pdf}
+\caption{Left: the decay of a localized state at $\lambda=2t$ with its exponential fit (dashed). Right: localization length from the fits (dots) against the exact $1/\ln(\lambda/t)$ (curve). The dots sit about $5\,\%$ low.}
+\label{fig:xi}
+\end{figure}
+
+\subsection{Why exactly $\lambda=t$? Duality}
+Look at the structure of \eqref{eq:AAH}. The hopping is a function of position in \emph{space}; the cosine is a function of position in \emph{momentum} space turned into a hopping. Take a Fourier transform of an eigenstate and the roles swap. This is the Aubry--Andr\'e duality.
+
+\begin{gradaside}[the duality in four lines]
+Write the eigenstate as a sum of plane waves spaced by the incommensurate wavenumber $2\pi\beta$:
+\[
+\psi_n=\sum_m c_m\,\ee^{\ii\theta_m n},\qquad \theta_m=2\pi\beta m+\kappa .
+\]
+Insert it in \eqref{eq:AAH}. The hopping term multiplies each $c_m$ by $-t(\ee^{\ii\theta_m}+\ee^{-\ii\theta_m})=-2t\cos\theta_m$. The potential is $\lambda(\ee^{\ii(2\pi\beta n+\phi)}+\ee^{-\ii(2\pi\beta n+\phi)})$, and multiplying $\ee^{\ii\theta_m n}$ by $\ee^{\pm2\pi\ii\beta n}$ gives $\ee^{\ii\theta_{m\pm1}n}$. Collecting the coefficient of $\ee^{\ii\theta_m n}$:
+\[
+-2t\cos(\theta_m)\,c_m+\lambda\big(\ee^{\ii\phi}c_{m-1}+\ee^{-\ii\phi}c_{m+1}\big)=E\,c_m .
+\]
+Absorb the phase with $c_m=\ee^{\ii\phi m}d_m$ and multiply by $-1$:
+\[
+-\lambda\,(d_{m+1}+d_{m-1})+2t\cos(2\pi\beta m+\kappa)\,d_m=(-E)\,d_m .
+\]
+This is \eqref{eq:AAH} again, with \emph{hopping} $\lambda$, \emph{cosine strength} $t$, phase $\kappa$ and energy $-E$: the roles of $t$ and $\lambda$ are exchanged. (For irrational $\beta$ the spectrum does not depend on the phase and is symmetric under $E\to-E$, so the set of eigenvalues is the same for $(t,\lambda)$ and $(\lambda,t)$.)
+
+The consequence: if $\lambda<t$, the dual chain has cosine-to-hopping ratio $t/\lambda>1$, so its states $d_m$ are localized in $m$, decaying as $\ee^{-|m|/\xi'}$ with $\xi'=1/\ln(t/\lambda)$. A $d_m$ localized in $m$ makes a $\psi_n$ built from a few plane waves: extended and quasiperiodic. Conversely $\lambda>t$ gives $\psi_n$ localized and $d_m$ extended. At $\lambda=t$ the model is its own dual and cannot choose: it is critical. (This derivation treats a formal bi-infinite chain, and boundaries and finite size blur the picture in practice. Rigorous statements are in \citep{Jitomirskaya1999}.)
+\end{gradaside}
+
+\textbf{Seeing it with an FFT.} The duality is a statement about Fourier transforms, so we can just take them. We computed $\tilde\psi(k)=N^{-1/2}\sum_n\psi_n\ee^{-\ii kn}$ for every eigenstate, and the $\IPR$ in $k$-space. Fitting mean $\IPR\propto N^{s}$ over $N=100$--$1600$ gives
+\begin{center}\small
+\begin{tabular}{@{}cccl@{}}
+\toprule
+$\lambda/t$ & $s$ in $x$-space & $s$ in $k$-space & reading \\
+\midrule
+0.5 & $-1.01$ & $-0.03$ & extended in $x$, localized in $k$\\
+1.0 & $-0.53$ & $-0.53$ & critical in both\\
+2.0 & $-0.00$ & $-1.00$ & localized in $x$, extended in $k$\\
+\bottomrule
+\end{tabular}
+\end{center}
+($s=-1$ is extended, $s=0$ localized.) The two columns swap between $\lambda=0.5t$ and $2t$ and are equal at $\lambda=t$. A state at $\lambda=0.5t$ is a handful of sharp spikes in $k$, sitting at $\pm k_0+2\pi\beta m$ as the duality predicts (Fig.~\ref{fig:dualstates}). That the critical exponent is about $-0.5$ and the same in both spaces is the numerical fingerprint of self-duality. What we have \emph{not} shown is a quantitative identity such as $\IPR_k(\lambda)=\IPR_x(t^2/\lambda)$; in an open chain standing waves carry both $+k$ and $-k$, which changes the constants.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{stage8_duality_states.pdf}
+\caption{One eigenstate at $\lambda=0.5t$ (top) and $2t$ (bottom), $N=987$: in real space (left, log scale) and momentum space (right). The tick marks under the top right panel are the predicted dual-lattice momenta $\pm k_0+2\pi\beta m$.}
+\label{fig:dualstates}
+\end{figure}
+
+%==============================================================================
+\section{The spectrum: bands, gaps and a fractal}
+%==============================================================================
+\subsection{Rational approximants and a hand calculation}
+The quasiperiodic chain has no Bloch theorem, but each rational approximant $\beta\approx p/q$ does. Its potential repeats every $q$ sites, so $\psi_{n+q}=\ee^{\ii kq}\psi_n$, and it is enough to solve a $q\times q$ matrix for each $k$:
+\[
+H(k)=\begin{pmatrix}
+V_0 & -t & & -t\,\ee^{-\ii kq}\\
+-t & V_1 & -t & \\
+ & \ddots&\ddots&\ddots\\
+-t\,\ee^{\ii kq}& & -t & V_{q-1}
+\end{pmatrix},\qquad V_j=2\lambda\cos\!\Big(\frac{2\pi pj}{q}+\phi\Big).
+\]
+The corner entries carry the phase and close the unit cell on itself. (Our code puts the phase on one bond instead, which changes the eigenvectors by a gauge transformation but not the eigenvalues.)
+
+\begin{workedexample}[$\beta=1/2$, a two-site cell]
+Here $V_0=2\lambda\cos\phi\equiv a$ and $V_1=-a$. Write $\psi_{2m}=A\,\ee^{2\ii km}$, $\psi_{2m+1}=B\,\ee^{2\ii km}$. The equation at an even site is $-t(B+B\ee^{-2\ii k})+aA=EA$, and at an odd site $-t(A\ee^{2\ii k}+A)-aB=EB$. So
+\[
+\begin{pmatrix}a&-t(1+\ee^{-2\ii k})\\-t(1+\ee^{2\ii k})&-a\end{pmatrix}\!\begin{pmatrix}A\\B\end{pmatrix}=E\begin{pmatrix}A\\B\end{pmatrix}
+\]
+whose eigenvalues satisfy
+\[
+E^2=a^2+t^2|1+\ee^{2\ii k}|^2=4\lambda^2\cos^2\phi+4t^2\cos^2k .
+\]
+Two bands, $E=\pm\sqrt{4\lambda^2\cos^2\phi+4t^2\cos^2k}$, with a gap of $4\lambda|\cos\phi|$ at $E=0$. Check the edges: sweeping $\phi$ and $k$, the largest energy is $2\sqrt{\lambda^2+t^2}$, which for $\lambda=t=1$ is $2.828$, exactly the band edge our code returns for $p/q=1/2$. Notice also that the gap \emph{closes} at $\phi=\pi/2$. For even $q$ this always happens, which is why the topological analysis in Section~\ref{sec:topology} uses odd $q$ only.
+\end{workedexample}
+
+\subsection{Counting states: where the gaps sit}
+An approximant with denominator $q$ has $q$ bands, each holding $1/q$ of all states. So if the $r$th gap ($r=1,\dots,q-1$) is open, exactly $r/q$ of the states lie below it: $\IDS=r/q$ there. In the quasiperiodic limit the gap positions in the $\IDS$ are not arbitrary but follow the \textbf{gap-labelling} rule
+\begin{equation}
+\IDS\big|_{\text{gap }m}=\frc{m\beta},\qquad m=\pm1,\pm2,\dots,
+\label{eq:gaplabel}
+\end{equation}
+the fractional part of $m\beta$, with $m$ an integer label \citep{JohnsonMoser1982}. Figure~\ref{fig:gaps} confirms it for $\lambda=t$, $N=610$. The two biggest gaps, each $1.685t$ wide, sit at $\IDS=0.382=\frc{-\beta}$ and $0.618=\frc{\beta}$ ($m=\mp1$). Smaller gaps appear at $\frc{2\beta}=0.236$, $\frc{-2\beta}=0.764$ and so on; the next-largest gap is about $0.3t$. (The $m=+2$ and $m=-2$ gaps differ in size, $0.17$ and $0.30$, because edge states of the open chain fall inside some gaps and split them. The \emph{positions} are unaffected.)
+
+\begin{gradaside}[where the rule \eqref{eq:gaplabel} comes from]
+For $\beta=p/q$ with odd $q$, every $r\in\{1,\dots,q-1\}$ has a unique representation $r\equiv m\,p\pmod q$ with $|m|<q/2$ (because $p$ is invertible mod $q$). The gap with $\IDS=r/q$ therefore has $\IDS=\frc{mp/q}=\frc{m\beta}$, which is the label $m$. As $q\to\infty$ along the golden approximants, gaps with fixed $m$ keep the same $\IDS$ and new gaps appear with larger $|m|$. The rigorous statement is the gap-labelling theorem, proved through the rotation number \citep{JohnsonMoser1982}; Bellissard and coworkers recast it using the $K$-theory of the operator algebra. One consequence is that the set of possible gap positions is dense in $[0,1]$.
+
+Section~\ref{sec:topology} shows that $m$ is also the Chern number of the gap, which is why we call it a \emph{label}: it is a topological invariant, not just bookkeeping.
+\end{gradaside}
+
+For small $\lambda$ the first gap has a one-line explanation. The potential carries wavenumber $2\pi\beta$, so it couples plane waves $k$ and $k-2\pi\beta$. These have the same energy when $k=\pi\beta$ (the pair is $\pm\pi\beta$), and there degenerate perturbation theory with matrix element $\lambda$ splits them into $E\pm\lambda$: a gap $2\lambda$, a Bragg gap exactly as in the nearly-free-electron picture \citep{AshcroftMermin,Simon}. All states with $|k|<\pi\beta$ lie below it, a fraction $\beta$ of the band, so $\IDS=\beta$, which is $m=1$. Numerically the gap tracks $2\lambda$ at small $\lambda$ and then falls below it (bottom right of Fig.~\ref{fig:gaps}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{stage2_dos_gaps.pdf}\\[2pt]
+\includegraphics[width=0.8\linewidth]{stage2_spectrum.pdf}
+\caption{Top: at $\lambda=t$ ($N=610$) the $\IDS$ (left) has flat steps at the gaps, the density of states (centre) vanishes there, and the gap sizes plotted against $\IDS$ (right) peak at $\frc{m\beta}$. Bottom: the spectrum of an open $N=233$ chain against $\lambda/t$ (left), and the size of the first gap with the Bragg estimate $2\lambda$ (right).}
+\label{fig:gaps}
+\end{figure}
+
+\subsection{A Cantor set and the butterfly}
+Each new $q$ cuts every band into more pieces. For irrational $\beta$ and $\lambda\ne0$ the spectrum is a \textbf{Cantor set}: a closed set with no interval inside it, made of infinitely many bands separated by gaps \citep{AvilaJitomirskaya2009}. How much total energy width remains? The Lebesgue measure of the spectrum is $4|t-\lambda|$ \citep{Last1994} (proved for almost every $\beta$), which is exactly zero at $\lambda=t$.
+
+We can watch this happen by adding up the band widths of the Fibonacci approximants. At $\lambda=0.5t$ the total width converges to $2.000$, and at $\lambda=2t$ to $4.000$, which is $4|t-\lambda|$ to the digits we print (right panel of Fig.~\ref{fig:butterfly}). At $\lambda=t$ it keeps shrinking. Up to $q=377$ we find $W(q)\propto q^{-1.001}$ with $q\cdot W=9.334\pm0.014$. A width that falls like $1/q$ heads for zero: the spectrum shrinks to dust. This is numerical evidence consistent with the mathematical result, but of course not a proof.
+
+Plot the approximant spectra for \emph{all} $\beta=p/q$ at once, with $\beta$ horizontal and energy vertical, and you get the famous self-similar picture of Fig.~\ref{fig:butterfly} (here $359$ fractions with $q\le34$, $8246$ bands), the \textbf{Hofstadter butterfly} \citep{Hofstadter1976}. Our AAH chain is one slice of it; Section~\ref{sec:topology} explains why.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{stage4_butterfly.pdf}
+\caption{Left: spectra of all approximants $p/q$ with $q\le34$ at $\lambda=t$ (energy against $\beta=p/q$). Right: total band width against $q$ for Fibonacci approximants at $\lambda/t=0.5,1,2$; the dashed lines are $4|1-\lambda|$ ($=2$ and $4$) and $9.33/q$.}
+\label{fig:butterfly}
+\end{figure}
+
+%==============================================================================
+\section{Topology: a whole number hiding in the chain}
+\label{sec:topology}
+%==============================================================================
+\subsection{Berry's phase in one example}
+Quantum states carry a phase that ordinarily nobody can measure. But if you take a Hamiltonian that depends on some parameters, change them slowly around a closed loop, and compare the ground state at the end with the one at the start, there can be a leftover phase that depends only on the \emph{geometry} of the loop \citep{Berry1984}. This is the \textbf{Berry phase}.
+
+\begin{workedexample}[a spin in a turning field]
+Take a spin-$\tfrac12$ in a field pointing along direction $(\theta,\varphi)$ on the sphere, $H=-\mathbf B\cdot\boldsymbol\sigma$. The ground state (spin along the field) is
+\[
+\ket{u}=\big(\cos\tfrac\theta2,\ \ee^{\ii\varphi}\sin\tfrac\theta2\big)^{\mathsf T}.
+\]
+Now turn the field slowly round a circle of fixed $\theta$ by increasing $\varphi$ from $0$ to $2\pi$. Define the \emph{Berry connection} $A_\varphi=\ii\braket{u}{\partial_\varphi u}$. Since $\partial_\varphi\ket u=(0,\ii\ee^{\ii\varphi}\sin\frac\theta2)^{\mathsf T}$, we get $\braket{u}{\partial_\varphi u}=\ii\sin^2\frac\theta2$ and $A_\varphi=-\sin^2\frac\theta2$. The Berry phase is
+\[
+\gamma=\oint A_\varphi\,\dd\varphi=-2\pi\sin^2\tfrac\theta2=-\pi(1-\cos\theta)=-\tfrac12\,\Omega,
+\]
+minus half the solid angle $\Omega$ enclosed by the path. The phase does not depend on how fast we went, only on the loop. (It is defined modulo $2\pi$.)
+\end{workedexample}
+
+\subsection{The Zak phase of a band}
+In a crystal the parameter that goes round a closed loop is the wavenumber $k$, which lives on a circle (the Brillouin zone). Write a Bloch state as $\psi_k(n)=\ee^{\ii kn}u_k(n)$, with $u_k$ periodic over one unit cell. The Berry phase of a filled band is the \textbf{Zak phase} \citep{Zak1989},
+\[
+\gamma=\oint A_k\,\dd k,\qquad A_k=\ii\,\braket{u_k}{\partial_ku_k}.
+\]
+It is related to where the charge of the band sits inside the unit cell. In a chain with inversion symmetry, $V_{-n}=V_n$, the Zak phase can only be $0$ or $\pi$ (mod $2\pi$). Our potential \eqref{eq:potential} has this symmetry when $\phi=0$ or $\pi$. For $\beta=1/3$ at $\phi=0$ we find $\gamma=(\pi,\pi,0)$ for the three bands, an example of the quantization.
+
+On a computer we cannot differentiate eigenvectors, because each comes with an arbitrary phase. Instead we sample $k$ at $M$ points and use
+\[
+\gamma=-\sum_{j=1}^{M}\arg\braket{u_j}{u_{j+1}},
+\]
+where the last overlap closes the loop with the proper twist (a Bloch function at $k+2\pi/q$ equals the one at $k$ up to a known gauge factor). Each overlap changes by a phase when we re-phase the eigenvectors, but in the product around the loop the phases cancel, so the result is gauge-independent.
+
+\subsection{The hidden second dimension}
+Where does $\phi$ enter? Here is a short and lovely fact. Put a 2D square lattice in a magnetic field, with flux $2\pi\beta$ through each plaquette (units of the flux quantum), and choose the gauge in which hopping in the $y$ direction acquires the phase $\ee^{\pm2\pi\ii\beta m}$ on column $m$. The Schr\"odinger equation is
+\[
+-t(\psi_{m+1,n}+\psi_{m-1,n})-t_y\big(\ee^{2\pi\ii\beta m}\psi_{m,n+1}+\ee^{-2\pi\ii\beta m}\psi_{m,n-1}\big)=E\psi_{m,n}.
+\]
+Nothing depends on $n$ except through a plane wave, so put $\psi_{m,n}=\ee^{\ii k_yn}\psi_m$:
+\[
+-t(\psi_{m+1}+\psi_{m-1})-2t_y\cos(2\pi\beta m+k_y)\,\psi_m=E\psi_m .
+\]
+That is the AAH chain \eqref{eq:AAH} with $\lambda=t_y$ and $\phi=k_y+\pi$. This is Harper's equation \citep{Harper1955}, and its spectrum against $\beta$ is the butterfly of Hofstadter \citep{Hofstadter1976}. So \emph{the phase $\phi$ of our chain is the second momentum of a 2D quantum Hall system}. The Brillouin zone of that 2D system is a torus with coordinates $(k,\phi)$, and quantum Hall systems have Chern numbers. That is why a 1D quasiperiodic chain can have topology, an observation made precise in \citep{Kraus2012,Lang2012}.
+
+The same fact can be read as a \textbf{Thouless pump} \citep{Thouless1983}: change $\phi$ slowly from $0$ to $2\pi$ and the cosine pattern slides along the chain (Fig.~\ref{fig:pump}). An electron in a filled band follows along adiabatically. The total charge pushed through the chain in one cycle is not just any number: for a filled band it is an integer.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{schem_pump.pdf}
+\caption{The potential $V_n=2\lambda\cos(2\pi n/3+\phi)$ (dots; grey curve is the cosine) for five values of $\phi$. The triangles follow one potential minimum: as $\phi$ goes through a full turn the pattern slides by one period, three sites.}
+\label{fig:pump}
+\end{figure}
+
+\subsection{Chern numbers from the Zak phase}
+The Zak phase depends on $\phi$: $\gamma(\phi)$. Follow it continuously as $\phi$ goes from $0$ to $2\pi$ (do not wrap it back into $(-\pi,\pi]$). Since $H$ at $\phi=2\pi$ is the same as at $\phi=0$, the phase can only come back to itself plus a multiple of $2\pi$:
+\[
+C=\frac{\gamma(2\pi)-\gamma(0)}{2\pi}\in\mathbb Z .
+\]
+This integer is the \textbf{Chern number} of the band (in the aside below we connect it to the Berry curvature). It is the number of times the Zak phase winds, and physically, the charge that the Thouless pump moves per cycle. Figure~\ref{fig:zak} shows $\gamma(\phi)$ for the three bands of $\beta=1/3$ and the five bands of $\beta=3/5$. For $1/3$ the windings are $C=(-1,2,-1)$; for $3/5$, $(-2,3,-2,3,-2)$. They add up to zero because a full set of bands is topologically trivial: nothing can be pumped through a chain that is completely filled.
+
+What matters physically is the Chern number of a \emph{gap}: the sum over all bands below it. Using the sign convention in which this equals the gap label $m$ from \eqref{eq:gaplabel}, we define $\nu_r=-\sum_{b\le r}C_b$. For $\beta=1/3$ the two gaps have $\nu=(+1,-1)$ and for $\beta=1/5$ the four gaps have $\nu=(1,2,-2,-1)$. We checked all $40$ approximants with odd $q\le13$: the gap Chern numbers satisfy the Diophantine equation explained below and have $|\nu|<q/2$. (Even $q$ are excluded, as the $q=2$ example showed: the central gap closes at some $\phi$, so the Chern number is not defined.)
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{stage5_zak.pdf}
+\caption{Zak phase (divided by $2\pi$) of each band against $\phi$, unwrapped, at $\lambda=t$ for $\beta=1/3$ (left) and $3/5$ (right). The total change over $\phi\in[0,2\pi]$ in units of $2\pi$ is the winding number $C$ printed in the legend.}
+\label{fig:zak}
+\end{figure}
+
+\begin{gradaside}[Berry curvature, the pumped charge, and the Diophantine equation]
+\textbf{Curvature.} On the torus $(k,\phi)$, $k\in[0,2\pi/q)$, $\phi\in[0,2\pi)$, define $A_k=\ii\braket u{\partial_ku}$, $A_\phi=\ii\braket u{\partial_\phi u}$ and the gauge-invariant Berry curvature $F=\partial_kA_\phi-\partial_\phi A_k$. The standard TKNN Chern number is $C^F=\frac1{2\pi}\iint F\,\dd k\,\dd\phi\in\mathbb Z$ \citep{TKNN1982}. In a gauge smooth and periodic in $k$, $\partial_\phi\gamma=\oint\partial_\phi A_k\,\dd k=\oint(\partial_kA_\phi-F)\,\dd k=-\oint F\,\dd k$, since the $\partial_kA_\phi$ term integrates to zero over the closed loop. Integrating over $\phi$: $\gamma(2\pi)-\gamma(0)=-2\pi C^F$. So the winding $C$ we compute is $-C^F$; the sign is a matter of orientation (replace $\phi\to-\phi$ and it flips). Only the relative signs between bands and the magnitudes are convention-independent, so we fix the overall sign by requiring the gap Chern number $\nu$ to equal the label $m$.
+
+\textbf{Pumped charge.} For a wave packet in a band, adiabatic theory gives the velocity $v=\partial_kE\mp F\,\dot\phi$, the group velocity plus an \emph{anomalous velocity} proportional to the curvature. Summing over a filled band, the group-velocity term integrates to zero (it is the derivative of a periodic function), and what is left, integrated over one cycle, is the charge per unit cell moved:
+\[
+Q=\frac1{2\pi}\int_0^{2\pi}\!\dd\phi\oint\dd k\,F=C^F .
+\]
+So a band with $C^F=1$ carries one electron through the chain per cycle, one $q$-site cell's worth. This is Thouless's argument \citep{Thouless1983}.
+
+\textbf{Diophantine equation.} Let $n_r=r/q$ be the density of states below gap $r$ for flux $\beta=p/q$. The St\v reda-type relation says the Chern number of a gap is the rate at which the density changes with flux, $\nu=\partial n/\partial\beta$ with the gap held open; hence $n=\nu\beta+s$ with $s$ an integer. For $\beta=p/q$ this reads $r/q=\nu p/q+s$, i.e.
+\[
+r=q\,s+p\,\nu,\qquad |\nu|<q/2 ,
+\]
+the TKNN Diophantine equation \citep{TKNN1982}. It is the same equation as the gap-labelling rule \eqref{eq:gaplabel} with $m=\nu$. Example, $p/q=1/5$: $r=1,2,3,4$ give $\nu=1,2,-2,-1$ (e.g. $3=-2+5\cdot1$), exactly what the code finds. So the integer that places a gap in the density of states is the same integer that counts how many electrons the pump moves.
+\end{gradaside}
+
+\subsection{Edge states: the bulk--boundary correspondence}
+Now take an \emph{open} chain and ask what the topology does there. As $\phi$ goes through its cycle, the energy levels of an open chain move. Most of them belong to the bulk bands and wiggle a little. But some are localized at an end of the chain, and \emph{those} cross the bulk gaps (Fig.~\ref{fig:edge}, black for the left end, grey for the right). The Chern number tells us how many: over one cycle the net number of left-end states that cross gap $m$ upward is $m$, and for the right end it is $-m$.
+
+The reason is conservation. The bulk bands pump charge, say, from the right end to the left. Charge cannot pile up at one end forever, so it has to be carried out of the filled band into the empty band by edge states that cross the gap. We tested this directly: classify every level of the open chain by its \emph{edge weight} $w=\sum_{n<L}|\psi_n|^2-\sum_{n\ge N-L}|\psi_n|^2$ (with $L=10$ sites), call a state a left or right edge state if $|w|>0.5$, and count crossings of the gap centre. For $N=89$ (and again for $N=233$) we found:
+\begin{center}\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+gap label $m$ & $-4$ & $-3$ & $-2$ & $-1$ & $+1$ & $+2$ & $+3$ & $+4$\\
+\midrule
+net left-end flow upward & $-4$ & $-3$ & $-2$ & $-1$ & $+1$ & $+2$ & $+3$ & $+4$\\
+net right-end flow upward & $+4$ & $+3$ & $+2$ & $+1$ & $-1$ & $-2$ & $-3$ & $-4$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The net flow equals the Chern number from the bulk Zak winding in every case, and reversing the direction of $\phi$ reverses every sign.
+
+Two caveats. First, edge states are identified with a threshold, so this is a heuristic classification, not a theorem. It found no ambiguous crossing at these settings, but with a different $L$ or cutoff the raw counts could change. Second, the $m=\pm4$ gaps are small ($0.12t$) and in the finite chain show one extra up-and-down pair: five crossings in one direction and one in the other. The \emph{net} is still $4$; the \emph{gross} count is not a topological invariant, which is exactly what we expect. We have also not tested how robust these states are against disorder.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{stage6_edge_states.pdf}
+\caption{Left: spectrum of an open chain ($N=89$, $\lambda=t$) against $\phi$. Edge states localized at the left end (black) and right end (grey) cross the bulk gaps (light grey bands are bulk states). Right: net upward crossings per cycle against the gap label $m$; left-end states (black dots) fall on the line ``flow $=m$'' (dashed), right-end states (grey squares) on ``flow $=-m$''.}
+\label{fig:edge}
+\end{figure}
+
+%==============================================================================
+\section{Monte Carlo: averaging by rolling dice}
+\label{sec:mc}
+%==============================================================================
+Most of what we computed above is deterministic. In two places we need an \emph{average}: over random disorder, and over the phase $\phi$. Monte Carlo is the tool \citep{Newman}.
+
+\textbf{The idea.} To estimate the average of a function $f$ over some distribution, draw $M$ independent samples $x_i$ and take $\bar f=\frac1M\sum_if(x_i)$. Each $f(x_i)$ is a random number with mean $\mu$ (the thing we want) and variance $\sigma^2$. For independent samples variances add, so
+\[
+\operatorname{Var}\!\Big(\frac1M\sum_if(x_i)\Big)=\frac1{M^2}\,M\sigma^2=\frac{\sigma^2}{M}
+\quad\Rightarrow\quad
+\text{error}\;\simeq\;\frac{\sigma}{\sqrt M}.
+\]
+We estimate $\sigma$ from the samples themselves (with $M-1$ in the denominator) and call $\sigma/\sqrt M$ the \emph{standard error}. The remarkable point is what is absent: the dimension of the problem and the smoothness of $f$. To make the error ten times smaller you need a hundred times as many samples, whatever you are averaging.
+
+\textbf{Use 1: the disorder ensemble.} One random chain is one sample; the average over $M$ chains estimates the ensemble average of $\xi$ or of the IPR. This is how Fig.~\ref{fig:anderson} and the $\xi W^2\approx100$ result were produced. The left panel of Fig.~\ref{fig:mc} shows the standard error of $\xi$ at $W=3t$ falling like $\sigma/\sqrt M$ from $M=5$ to $200$ realizations.
+
+\textbf{Use 2: random-phase averaging.} The mean $\IPR$ of the critical chain ($\lambda=t$, $N=144$) depends on $\phi$; averaging over $\phi\in[0,2\pi)$ removes that dependence. We draw $M$ random phases. To measure the actual error, we need a trustworthy reference: a $256$-point uniform grid gives $0.112378$ (for a smooth periodic function this converges very fast). The Monte Carlo estimate with $M=1600$ phases is $0.112354\pm0.000100$, consistent with the reference. Cutting a pool of $12800$ random phases into blocks of size $M$ gives many independent estimates, and their rms deviation from the reference is
+\begin{center}\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+$M$ & 10 & 20 & 40 & 80 & 160 & 320\\
+rms error ($10^{-4}$) & 13.0 & 9.2 & 6.3 & 4.5 & 3.3 & 2.7\\
+$\sigma/\sqrt M$ ($10^{-4}$) & 12.5 & 8.8 & 6.3 & 4.4 & 3.1 & 2.2\\
+\bottomrule
+\end{tabular}
+\end{center}
+The two rows agree to a few percent up to $M=80$, then the measured error drifts $6$ and $23\,\%$ above the prediction. We did not separate the likely causes: at $M=320$ there are only $40$ blocks, so the measured rms error is itself uncertain by about $10\,\%$, and the reference grid has a small error of its own. Be clear about the limit of this demonstration: for a smooth one-dimensional integral a grid beats Monte Carlo at any practical $M$. We use random phases here to show the $1/\sqrt M$ law cleanly, not because it is the efficient method. Monte Carlo wins when the dimension is large, as it is for disorder, where each sample is a whole random chain.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{stage7_mc_convergence.pdf}
+\caption{Left: standard error of the localization length $\xi$ ($W=3t$, $N=610$) against the number of disorder realizations, with $\sigma/\sqrt M$ (dashed). Right: rms error of the random-phase estimate of the phase-averaged $\IPR$ against the number of random phases, with $\sigma/\sqrt M$.}
+\label{fig:mc}
+\end{figure}
+
+%==============================================================================
+\section{What the code shows, and what it does not}
+\label{sec:code}
+%==============================================================================
+A computation is evidence, not proof, and it is only evidence for what it actually computed. Here is the honest ledger, stage by stage.
+
+\begin{center}\footnotesize
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+Stage & What it shows & What it does not show \\
+\midrule
+1 Solvers & Our QR and Jacobi solvers agree with the library to $3\times10^{-14}$; ours is about $80\times$ slower at $N=987$. & Nothing about physics. Timings depend on the machine. \\
+2 Spectrum & Gaps at $\IDS=\frc{m\beta}$; first gap $\approx2\lambda$ at small $\lambda$. & Open ends: edge states split some gaps, so gap \emph{sizes} at fixed $\phi$ are not bulk values. \\
+3 Localization & $N\cdot\IPR$ and $\IPR$ collapse on opposite sides of $\lambda=t$; $\xi$ follows $1/\ln(\lambda/t)$. & Finite chains give a crossover that sharpens with $N$, not a true transition. Our $\xi$ fit reads $5$--$6\,\%$ low. \\
+4 Fractal & Total width $\to4|t-\lambda|$ for $\lambda\ne t$; $\approx9.33/q$ at $\lambda=t$. & A proof of a Cantor set or of zero measure: that rests on the cited theorems. \\
+5 Chern numbers & Zak windings are integers; gap numbers obey TKNN for all odd $q\le13$. & Even $q$ (gap closes). The overall sign is a convention. We work on approximants, not on $\beta$ irrational itself. \\
+6 Edge states & Net flow through gap $m$ is $m$ for $|m|\le4$ ($N=89,233$). & A rigorous classification (we use a weight threshold); robustness to disorder; larger $|m|$. \\
+7 Monte Carlo & $\xi W^2\approx100$, $\xi\propto W^{-1.95}$ for $W=1.5$--$5$; errors $\propto1/\sqrt M$. & Strong disorder or very weak disorder ($\xi$ comparable to $N$ for small $W$). Random-phase MC is not the efficient method here. \\
+8 Duality & $x$- and $k$-space IPR exponents swap and coincide ($-0.53$) at $\lambda=t$. & An exact IPR identity between $\lambda$ and its dual. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+And, across the board: we studied one $\beta$ (golden), single particles only, chains up to $N=1600$, and a handful of phases. This is a one-dimensional toy, not twisted bilayer graphene; it has no Dirac cones, no interactions and no second dimension of real space.
+
+%==============================================================================
+\section{Summary}
+%==============================================================================
+One chain, one cosine, one dial $\lambda/t$. For $\lambda<t$ the electron roams and its momentum-space image is a few sharp spikes; for $\lambda>t$ it is trapped with a localization length $1/\ln(\lambda/t)$ and its Fourier transform is spread out; at $\lambda=t$ the model is its own Fourier dual and everything is critical. The spectrum is a fractal whose gaps are labelled by integers $m$, the fractional parts $\frc{m\beta}$ marking them in the integrated density of states. The same integers count how many electrons a Thouless pump carries in one cycle of $\phi$ and how many edge states cross each gap at the ends of an open chain. Two kinds of randomness, disorder and phase, were averaged by Monte Carlo with errors falling as $1/\sqrt M$. Natural next steps would be to add weak random disorder to the AAH chain and see how topological edge states respond, or to include interactions, where localization turns into the harder many-body problem.
+
+\printrefs
+\end{document}
