@@ -5,8 +5,8 @@ Author: Charlie Wade, MS CCNY
 Stage 2: integrated density of states (IDS), density of states (DOS), gaps.
 """
 import numpy as np
-from moire.numerics import derivative, interp_linear
 from moire.models import GOLDEN
+from moire.numerics import derivative, interp_linear, line_fit
 
 
 def ids_on_grid(levels, e_grid):
@@ -75,3 +75,47 @@ def gap_label_table(levels, mmax=8, beta=GOLDEN, interp_method="own"):
                          lower=levels[j - 1], upper=levels[j],
                          centre=float(energy_at_ids(levels, j / N, interp_method))))
     return rows
+
+
+
+# ----------------------------------------------------------------------------
+#  Stage 3: localization
+# ----------------------------------------------------------------------------
+def ipr(Z):
+    """Inverse participation ratio of every eigenstate: IPR = sum_n |psi_n|^4.
+    Z has the eigenvectors as columns.  A state spread evenly over L sites has
+    IPR = 1/L; a state on a single site has IPR = 1."""
+    return np.sum(np.abs(Z) ** 4, axis=0)
+
+
+def decay_rates(psi, floor=1e-24, min_points=8, fit_method="own"):
+    """Decay rate r of |psi_n|^2 ~ exp(-r |n - n0|), measured separately on
+    the right and on the left of the peak n0.
+
+    On each side we fit a straight line to log|psi_n|^2 against the distance
+    from the peak, using only points above `floor` (below that the numbers are
+    round-off noise).  A side with fewer than `min_points` usable points (the
+    peak is too close to the end of the chain) is skipped.
+    Returns a list of 0, 1 or 2 rates."""
+    p = np.abs(psi) ** 2
+    n0 = int(np.argmax(p))
+    rates = []
+    for side in (p[n0 + 1:], p[:n0][::-1]):        # outward from the peak
+        below = np.nonzero(side < floor)[0]
+        k = below[0] if below.size else side.size   # stop at the noise floor
+        if k < min_points:
+            continue
+        distance = np.arange(1, k + 1)
+        slope, _ = line_fit(distance, np.log(side[:k]), fit_method)
+        rates.append(-slope)
+    return rates
+
+
+def localization_length(Z, fit_method="own", **kw):
+    """Localization length xi from the decay of all eigenstates (columns of Z).
+    |psi_n| ~ exp(-|n-n0|/xi), so |psi_n|^2 decays at rate 2/xi.  The median of
+    the measured rates is used, so a few odd states do not matter."""
+    rates = []
+    for j in range(Z.shape[1]):
+        rates += decay_rates(Z[:, j], fit_method=fit_method, **kw)
+    return 2.0 / np.median(rates), len(rates)

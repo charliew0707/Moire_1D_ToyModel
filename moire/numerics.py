@@ -83,3 +83,29 @@ def interp_linear(xq, x, y, method="own"):
     w = (xq - x[i]) / (x[i + 1] - x[i])
     w = np.clip(w, 0.0, 1.0)
     return (1.0 - w) * y[i] + w * y[i + 1]
+
+
+
+
+# ----------------------------------------------------------------------------
+#  Least-squares line fit
+# ----------------------------------------------------------------------------
+def line_fit(x, y, method="own"):
+    """Least-squares straight line  y = slope * x + intercept.
+
+    Minimising  sum (y_i - m x_i - c)^2  gives the "normal equations"
+        m = (n sum xy - sum x sum y) / (n sum x^2 - (sum x)^2)
+        c = (sum y - m sum x) / n
+    (Newman sec. 6.1 / exercise on linear least squares).
+    Returns (slope, intercept)."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    if method == "numpy":
+        slope, intercept = np.polyfit(x, y, 1)
+        return slope, intercept
+    if method != "own":
+        raise ValueError("method must be 'own' or 'numpy'")
+    n = x.size
+    sx, sy, sxx, sxy = x.sum(), y.sum(), (x * x).sum(), (x * y).sum()
+    slope = (n * sxy - sx * sy) / (n * sxx - sx * sx)
+    intercept = (sy - slope * sx) / n
+    return slope, intercept
