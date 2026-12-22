@@ -1,0 +1,474 @@
+% capstone.tex -- Report 2: the capstone paper (arXiv style)
+% Author: Charlie Wade, MS CCNY
+\documentclass[11pt]{article}
+\IfFileExists{common.tex}{\input{common}}{\input{paper/common}}
+
+% ---- layout tweaks for a preprint look (this paper only) ----------------------
+\linespread{1.04}
+\setlength{\parskip}{0.5em}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.6em}{0.5em}
+\titlespacing*{\subsection}{0pt}{1.1em}{0.3em}
+\newcommand{\runin}[1]{\par\smallskip\noindent\textbf{#1}\ }
+\newcommand{\Rm}{\mathrm}
+\renewcommand{\abstractname}{Abstract}
+
+\begin{document}
+
+% ---- title block ------------------------------------------------------------------
+\begin{center}
+{\LARGE\bfseries Localization, Fractal Spectrum and Edge States\\[0.2em] of a One-Dimensional Moir\'e-Type Chain\par}
+\vspace{0.4em}
+{\large\bfseries Numerical benchmarks for the Aubry--Andr\'e--Harper model\par}
+\vspace{1.1em}
+{\large Charlie Wade\par}
+{\small\itshape Graduate student (M.S.), The City College of New York, CUNY\par}
+{\small December 2026\par}
+\end{center}
+\vspace{0.4em}
+
+\begin{abstract}
+\noindent We study the Aubry--Andr\'e--Harper (AAH) chain, a one-dimensional tight-binding model with a cosine potential incommensurate with the lattice, as a minimal analogue of a moir\'e system. At the golden-mean period ratio we compute three families of observables on open chains of up to $1600$ sites and on periodic rational approximants: localization (inverse participation ratio and localization length), spectral structure (integrated density of states, gap labelling and band-width scaling), and topology (Zak phases, Chern numbers and edge-state flow under adiabatic variation of the potential phase). Each result is compared with exact or rigorous statements, and the size of the discrepancy is reported. The mean inverse participation ratio separates extended, critical ($\propto N^{-0.53}$) and localized regimes at $\lambda=t$. Fitted localization lengths follow $1/\ln(\lambda/t)$ with a constant $5$--$6\,\%$ deficit that we attribute to our estimator. Spectral gaps lie at $\mathrm{IDS}=\mathrm{frac}(m\beta)$, and the total width of Fibonacci approximants tends to $4|t-\lambda|$ for $\lambda\neq t$ and decays as $9.33/q$ at $\lambda=t$. The Chern numbers of $40$ rational approximants satisfy the Diophantine (TKNN) equation, and in open chains the net number of edge states crossing gap $m$ during one pumping cycle equals $m$ for $|m|\le4$. A Monte Carlo ensemble of Anderson-disordered chains gives $\xi W^2\approx100$, within the range of weak-disorder theory, and a Fourier-space analysis shows the real- and momentum-space participation exponents exchanging under $\lambda\leftrightarrow t^2/\lambda$. We state the limits of each comparison. All code, data and figures are public.
+
+\medskip
+\noindent\textbf{Keywords:} quasiperiodic systems; Aubry--Andr\'e--Harper model; Anderson localization; Hofstadter butterfly; topological edge states; numerical benchmarks
+\end{abstract}
+
+%==============================================================================
+\section{Introduction}
+%==============================================================================
+Overlay two periodic structures whose periods differ slightly and a new, much longer length scale appears: the moir\'e pattern. In twisted bilayer graphene this superlattice flattens the electronic bands near a ``magic'' twist angle and gives rise to correlated insulating and superconducting phases \citep{Bistritzer2011,Cao2018}. The ingredient that matters most, two competing length scales that cannot be reconciled, already produces rich physics in one dimension. An electron hopping on a chain with lattice period $1$ and subject to a cosine potential of period $1/\beta$, with $\beta$ irrational, is described by the Aubry--Andr\'e--Harper (AAH) model \citep{Harper1955,AubryAndre1980}. The model has been realized with ultracold atoms in bichromatic optical lattices \citep{Roati2008} and in photonic waveguide arrays \citep{Kraus2012}.
+
+Three properties make it an attractive test bed. First, it has a sharp localization transition at a critical potential strength, $\lambda=t$, with no mobility edge, a consequence of an exact self-duality under Fourier transformation \citep{AubryAndre1980}. The transition has been established rigorously for Diophantine $\beta$ \citep{Jitomirskaya1999}, and the Lyapunov exponent is known throughout the spectrum \citep{Avila2015}. Second, the spectrum is a Cantor set \citep{AvilaJitomirskaya2009} (the ``Ten Martini problem'') of Lebesgue measure $4|t-\lambda|$ \citep{Last1994}, with gaps labelled by integers through the gap-labelling theorem \citep{JohnsonMoser1982}. Third, the phase of the cosine plays the role of a second momentum in a two-dimensional quantum Hall problem, so that the bands carry Chern numbers and open chains host topological edge states \citep{Kraus2012,Lang2012}.
+
+This paper does not claim new theory. Its purpose is a compact and controlled numerical study that (i) tests each of these three results quantitatively at accessible system sizes, (ii) measures how large the finite-size and estimator errors are, and (iii) makes the whole analysis reproducible from one repository. Our main findings are:
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item The mean inverse participation ratio $\IPR$ distinguishes the three regimes. At $\lambda=t$ it falls as $N^{-0.53}$, between the extended ($N^{-1}$) and localized ($N^{0}$) limits.
+\item The localization length follows $\xi=1/\ln(\lambda/t)$ in functional form; our estimator reads $5$--$6\,\%$ low at all three values tested.
+\item Gaps open at $\mathrm{IDS}=\mathrm{frac}(m\beta)$, and total spectral width of rational approximants approaches $4|t-\lambda|$ to six digits away from $\lambda=t$ and falls as $9.33/q$ at $\lambda=t$.
+\item All $40$ approximants with odd $q\le13$ obey the TKNN Diophantine equation, and in open chains the net edge-state flow through gap $m$ equals $m$ for $|m|\le4$.
+\item Two Monte Carlo studies behave as expected statistically, with one caveat on how a standard-error curve should be read.
+\end{itemize}
+Section~\ref{sec:theory} summarizes the theory we test, Section~\ref{sec:methods} the numerical methods, Section~\ref{sec:bench} the benchmarks of the numerics against exact results, and Section~\ref{sec:results} the results. We discuss limits in Section~\ref{sec:discussion}.
+
+%==============================================================================
+\section{Model and theoretical background}
+\label{sec:theory}
+%==============================================================================
+\subsection{The AAH chain}
+We consider $N$ sites with the single-particle Hamiltonian
+\begin{equation}
+(H\psi)_n=-t\,(\psi_{n+1}+\psi_{n-1})+V_n\,\psi_n,\qquad V_n=2\lambda\cos(2\pi\beta n+\phi),
+\label{eq:H}
+\end{equation}
+with open ends, $t=1$ as the energy unit, and $\beta=(\sqrt5-1)/2$. The control parameter is $\lambda/t$. The phase $\phi$ is a shift of the potential; for irrational $\beta$ a translation by $s$ sites is equivalent to $\phi\to\phi+2\pi\beta s$, so in the bulk of a long chain all phases occur and bulk properties do not depend on $\phi$. In a finite open chain $\phi$ does matter, through the ends.
+
+Rational approximants $\beta\approx p/q$ turn the problem periodic: $V_{n+q}=V_n$, Bloch's theorem applies, and each Bloch momentum $k$ gives a $q\times q$ Hermitian matrix with $q$ bands. Continued-fraction approximants of the golden mean are ratios of consecutive Fibonacci numbers, $1/2,2/3,3/5,5/8,\dots$, with $|\beta-p/q|\simeq1/(\sqrt5\,q^2)$, the slowest convergence any irrational number allows. We use Fibonacci chain lengths $N=89,\dots,987$ so that $N$ equals the period $q$ of a good approximant.
+
+\subsection{Localization and self-duality}
+Eigenstates obey the transfer-matrix recursion $\psi_{n+1}=\big[(V_n-E)/t\big]\psi_n-\psi_{n-1}$. The Lyapunov exponent
+\begin{equation}
+\gamma(E)=\lim_{n\to\infty}\frac1n\ln\big\|T_n\cdots T_1\big\|,\qquad
+T_j=\begin{pmatrix}(V_j-E)/t&-1\\1&0\end{pmatrix},
+\label{eq:lyap}
+\end{equation}
+is the exponential growth rate of generic solutions. For irrational $\beta$ one has, at every energy in the spectrum, $\gamma(E)=\max\{0,\ln(\lambda/t)\}$ (this follows from the global theory of Avila \citep{Avila2015}; see references therein). For $\lambda>t$ the eigenstates decay as $|\psi_n|\sim\ee^{-\gamma|n-n_0|}$, so the localization length of the amplitude is
+\begin{equation}
+\xi=1/\ln(\lambda/t)\qquad(\lambda>t),
+\label{eq:xi}
+\end{equation}
+the same at every energy: there is no mobility edge. For $\lambda<t$ the states are extended, and $\lambda=t$ is critical.
+
+The origin of the transition is a duality. Expand $\psi_n=\sum_m c_m\ee^{\ii(2\pi\beta m+\kappa)n}$ and set $c_m=\ee^{\ii\phi m}d_m$. Collecting the coefficient of each plane wave in $H\psi=E\psi$ gives
+\begin{equation}
+-\lambda\,(d_{m+1}+d_{m-1})+2t\cos(2\pi\beta m+\kappa)\,d_m=(-E)\,d_m,
+\label{eq:dual}
+\end{equation}
+which is Eq.~\eqref{eq:H} with $t\leftrightarrow\lambda$ and $E\to-E$ \citep{AubryAndre1980}. A state that is localized in $n$ corresponds to one that is extended in the dual index $m$, and the model at $\lambda=t$ is its own dual. The statement concerns a formal bi-infinite chain; on an open chain, boundaries and finite size only blur it.
+
+A useful measure of spreading is the inverse participation ratio, $\IPR=\sum_n|\psi_n|^4$ for a normalized state. A state spread uniformly over $L$ sites has $\IPR=1/L$, and a state on one site has $\IPR=1$. Critical states are multifractal, and $\langle\IPR\rangle\propto N^{-D_2}$ defines a correlation dimension $D_2$ with $0<D_2<1$.
+
+\subsection{Spectrum and gap labelling}
+Let $\IDS(E)=N^{-1}\#\{E_j\le E\}$ be the integrated density of states. The gap-labelling theorem \citep{JohnsonMoser1982} states that the value of the $\IDS$ inside any spectral gap lies in the set
+\begin{equation}
+\IDS\big|_{\mathrm{gap}\ m}=\mathrm{frac}(m\beta),\qquad m\in\mathbb Z,
+\label{eq:gaplabel}
+\end{equation}
+where $\mathrm{frac}$ denotes the fractional part. The theorem allows gaps at these positions; it does not say that every allowed gap is open. For $\lambda\neq0$ and the golden-mean $\beta$ the spectrum is a Cantor set \citep{AvilaJitomirskaya2009}, and its Lebesgue measure is $4|t-\lambda|$ \citep{Last1994} (proved for almost every $\beta$), which vanishes at the critical point. For small $\lambda$ the $m=1$ gap is a Bragg gap: the potential couples plane waves $k$ and $k-2\pi\beta$, degenerate at $k=\pi\beta$, and first-order degenerate perturbation theory splits them by $2\lambda$. A fraction $\beta$ of the states lies below it, consistent with Eq.~\eqref{eq:gaplabel} at $m=1$.
+
+\subsection{Topology and edge states}
+Consider a two-dimensional square lattice in a perpendicular magnetic field with flux $2\pi\beta$ per plaquette. In the Landau gauge, a plane wave along one direction with wavenumber $k_y$ reduces the problem to Eq.~\eqref{eq:H} with $\lambda=t_y$ and $\phi=k_y+\pi$ (Harper's equation \citep{Harper1955}, whose spectra against $\beta$ form the Hofstadter butterfly \citep{Hofstadter1976}). The phase $\phi$ of our chain is therefore a second momentum, and for $\beta=p/q$ the pair $(k,\phi)$ spans a Brillouin-zone torus on which each band has a Chern number $C=(2\pi)^{-1}\iint F\,\dd k\,\dd\phi\in\mathbb Z$, with $F$ the Berry curvature \citep{TKNN1982}. The Chern number of a gap, $\nu_r$, is the sum over the $r$ filled bands below it. It obeys the Diophantine equation
+\begin{equation}
+r=q\,s+p\,\nu_r,\qquad s\in\mathbb Z,\quad |\nu_r|<q/2,
+\label{eq:tknn}
+\end{equation}
+which is the gap-labelling rule~\eqref{eq:gaplabel} with $m=\nu_r$ \citep{TKNN1982}. Physically, varying $\phi$ slowly from $0$ to $2\pi$ is a Thouless pump \citep{Thouless1983}: a filled band transports $C$ electrons across the chain per cycle. In an open chain this charge cannot accumulate at the ends, so edge states must cross each bulk gap, the net number being $\nu$ at one end and $-\nu$ at the other \citep{Kraus2012,Lang2012}.
+
+The Chern number of a band can also be obtained from the Zak phase $\gamma_{\mathrm Z}(\phi)=\oint A_k\,\dd k$, with $A_k=\ii\langle u_k|\partial_ku_k\rangle$: as $\phi$ goes from $0$ to $2\pi$ the Zak phase winds by an integer (Appendix~B), and this is the quantity we compute.
+
+\subsection{Reference: Anderson disorder}
+Replacing $V_n$ by independent random energies uniform in $[-W/2,W/2]$ gives the Anderson model, in which all states of a one-dimensional chain are localized for any $W>0$ \citep{Anderson1958,Abrahams1979}. Perturbation theory in $W$ gives an amplitude localization length $\xi(E)=24(4t^2-E^2)/W^2$ \citep{Thouless1974,Thouless1979}, equal to $96\,t^2/W^2$ at band centre. A more careful treatment of the band centre, where the wavelength is commensurate with the lattice, raises the coefficient to about $105$ \citep{KappusWegner1981}. We use this as an external benchmark for our localization-length estimator.
+
+%==============================================================================
+\section{Numerical methods}
+\label{sec:methods}
+%==============================================================================
+\subsection{Diagonalization}
+The open chain~\eqref{eq:H} is a real symmetric tridiagonal matrix. We diagonalize it with implicit QR iteration with Wilkinson shifts and deflation, applying each step by Givens rotations (Newman, ch.~6 \citep{Newman}); a sweep costs $O(N)$ for eigenvalues and $O(N^2)$ when eigenvectors are accumulated. The $q\times q$ Bloch matrices are complex Hermitian and small, and we diagonalize them with cyclic Jacobi rotations. Both algorithms are implemented in the repository, which also provides the corresponding LAPACK routines through SciPy \citep{Virtanen2020} behind a single switch, so that every result can be recomputed with either. We use the library routines for the two heavy Monte Carlo studies; all other analyses use our implementation by default. Section~\ref{sec:bench} reports their agreement and relative cost. The numerical details are documented in the companion code manual.
+
+\subsection{Observables}
+\runin{Localization.} $\IPR$ is averaged over all $N$ eigenstates of the open chain at $\phi=0$. The localization length is estimated state by state. On each side of the density peak $n_0$ we fit a straight line to $\ln|\psi_n|^2$ against $|n-n_0|$ to get the decay rate $r$ of the probability density, stopping at the first point below $10^{-24}$ (where numbers are round-off) and skipping any side with fewer than $8$ points. Because the amplitude decays with length $\xi$, $r=2/\xi$, and we report $\xi=2/\mathrm{median}(r)$ over all fitted rates.
+
+\runin{Spectrum.} The $\IDS$ is the staircase of sorted eigenvalues. The density of states is its numerical derivative after boxcar smoothing, cross-checked against a sum of Gaussians. Gaps are located by solving $\IDS=\mathrm{frac}(m\beta)$ and measuring the distance between the two adjacent levels. For the approximant $p/q$ we find the band edges as the minima and maxima of the $q$ bands over a $5\times5$ grid of $(k,\phi)$ and define the total width as the sum of the band widths.
+
+\runin{Chern numbers.} For each band of an approximant with odd $q$ and $M=100$ momenta $k_j$ across the reduced zone, the Zak phase is
+\begin{equation}
+\gamma_{\mathrm Z}=-\sum_{j=1}^{M}\arg\langle u_j|u_{j+1}\rangle,
+\label{eq:zak}
+\end{equation}
+where the last link closes the loop with the known gauge factor between $k$ and $k+2\pi/q$. Each eigenvector's arbitrary phase enters twice with opposite sign, so $\gamma_{\mathrm Z}$ is gauge independent. We unwrap $\gamma_{\mathrm Z}(\phi)$ continuously over $\phi\in[0,2\pi]$ and take the winding $C_{\mathrm w}=[\gamma_{\mathrm Z}(2\pi)-\gamma_{\mathrm Z}(0)]/2\pi$. We then define the gap Chern number $\nu_r=-\sum_{b\le r}C_{\mathrm w,b}$, which equals the Berry-curvature Chern number summed over filled bands (Appendix~B). Even $q$ are excluded because the central gap closes at some $\phi$.
+
+\runin{Edge states.} We diagonalize the open chain at $601$ values of $\phi$ across one cycle and assign each level the weight $w=\sum_{n\le L}|\psi_n|^2-\sum_{n>N-L}|\psi_n|^2$ with $L=10$. A level is a left (right) edge state if $w>0.5$ ($w<-0.5$). For each gap we count upward and downward crossings of the gap centre by each type and report the net flow. A crossing by a level with $|w|\le0.5$, or two levels crossing within one $\phi$ step, is counted as ambiguous (a finer $\phi$ grid would resolve the latter). The weight threshold is a heuristic.
+
+\subsection{Monte Carlo}
+For $M$ independent samples $f_i$ with mean $\mu$ and variance $\sigma^2$, the average $\bar f$ has variance $\sigma^2/M$, so the error is $\sigma/\sqrt M$, estimated by $\hat\sigma/\sqrt M$ with $\hat\sigma$ the sample standard deviation \citep{Newman}. Two uses: (a) the Anderson ensemble: $M=40$ chains of $N=610$ per $W\in\{1.5,2,3,4,5\}t$, with $\xi$ from states with $|E|<0.5t$, and mean $\IPR$ at $N=50,\dots,1600$; (b) random-phase averaging of the critical-chain $\IPR$ ($\lambda=t$, $N=144$) over $\phi$, using a pool of $12800$ random phases cut into blocks of $M$ whose rms deviation from a reference (a $256$-point uniform grid in $\phi$) is compared to $\hat\sigma/\sqrt M$. The seed is fixed.
+
+\subsection{Fourier-space analysis}
+We Fourier transform each eigenstate with a unitary FFT, $\tilde\psi(k)=N^{-1/2}\sum_n\psi_n\ee^{-\ii kn}$ on $N$ momenta, compute $\IPR_k=\sum_k|\tilde\psi(k)|^4$ (a single spike gives $1$), and fit $\langle\IPR\rangle\propto N^{s}$ for $N=100,\dots,1600$ at $\phi=0.3$.
+
+\subsection{Parameters and software}
+Table~\ref{tab:params} lists the parameters of each analysis. Analyses are organized in eight scripts, each writing CSV data and figures, with $69$ unit tests in total; Appendix~A lists the commands. The code uses NumPy \citep{Harris2020}, SciPy \citep{Virtanen2020}, pandas, seaborn and Matplotlib \citep{Hunter2007}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Parameters of each analysis. All chains are open unless stated; $\lambda$ in units of $t$.}
+\label{tab:params}
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Analysis & Parameters\\
+\midrule
+Solver benchmark & $N=89,144,233,377,610,987$; $\lambda=t$\\
+Localization ($\IPR$) & $N=144,377,987$; $\phi=0$; $\lambda=0,0.1,\dots,2$\\
+Localization length & $N=610$; $\lambda=1.5,2,3$; $1204$ fitted decay rates each\\
+Gap labelling & $N=610$; $\lambda=t$; $\phi=0$; $|m|\le8$ \\
+Band widths & Fibonacci $p/q$, $q\le377$; all $p/q$ with $q\le34$ ($359$ fractions); $5\times5$ $(k,\phi)$ grid\\
+Chern numbers & odd $q\le13$ ($40$ fractions); $\lambda=t$; $M=100$\\
+Edge states & $N=89,233$; $\lambda=t$; $601$ phases; $L=10$; $|w|>0.5$; $|m|\le4$\\
+Anderson ensemble & $N=610$, $M=40$; $W=1.5$--$5$; $|E|<0.5$; mean $\IPR$ for $N=50$--$1600$\\
+Random-phase average & $N=144$; $\lambda=t$; pool $12800$; grid reference $256$ points\\
+Fourier analysis & $N=100$--$1600$; $\phi=0.3$; $\lambda=0.5,1,2$\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%==============================================================================
+\section{Benchmarks}
+\label{sec:bench}
+%==============================================================================
+\subsection{Eigensolver accuracy and cost}
+Table~\ref{tab:solvers} compares our tridiagonal QR with the library routine on the open AAH chain. Eigenvalues agree to $0.9$--$2.8\times10^{-14}$ over all six sizes, with eigenvector residuals $\max|Hv-Ev|\sim10^{-14}$ and orthonormality to $10^{-14}$; both are at the level of double-precision round-off. At $N=987$ our routine is $132\times$ slower for eigenvalues and $81\times$ slower with eigenvectors, and over this range the cost grows as $N^{1.8}$ for eigenvalues and $N^{2.0}$ with eigenvectors (a log-log fit to the six timings). For the Jacobi solver, a one-off check (not saved as data) on random complex Hermitian matrices of size $20$ and $60$ gave eigenvalue differences of $6\times10^{-14}$ and $3\times10^{-13}$. Physics results are therefore insensitive to the solver, and we use the library routine where speed matters.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Tridiagonal QR against the library routine on the open AAH chain ($\lambda=t$). Error: largest eigenvalue difference; residual: $\max|Hv-Ev|$ for our eigenvectors. Timings are from one machine.}
+\label{tab:solvers}
+\begin{tabular}{@{}rcccc@{}}
+\toprule
+$N$ & eigenvalue error & residual & ours: values / vectors (s) & library: values / vectors (s)\\
+\midrule
+89  & $1.1\times10^{-14}$ & $6.2\times10^{-15}$ & 0.013 / 0.032 & 0.00013 / 0.00042\\
+233 & $1.2\times10^{-14}$ & $1.0\times10^{-14}$ & 0.074 / 0.20  & 0.00062 / 0.0021\\
+610 & $2.0\times10^{-14}$ & $9.3\times10^{-15}$ & 0.44 / 1.44   & 0.0034 / 0.0175\\
+987 & $2.8\times10^{-14}$ & $1.3\times10^{-14}$ & 1.10 / 4.32   & 0.0083 / 0.0535\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Checks against exact and rigorous results}
+Table~\ref{tab:checks} collects the places where an exact value is available. The checks on normalization, the empty-chain limit, the $q=2$ approximant and the total width are agreements to numerical precision; the checks on $\xi$ and the Anderson length are agreements to a few percent, discussed in Section~\ref{sec:results}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Numerical results against known values.}
+\label{tab:checks}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+Quantity & Known value & Computed & Deviation\\
+\midrule
+$\int g(E)\,\dd E$ (trapezoid, Simpson, Gaussian) & $1$ & $1.0000000000$ & $<10^{-10}$\\
+$N\cdot\IPR$, $\lambda=0$, $N=987$ & $3/2$ ($N\to\infty$) & $1.4990$ & $0.07\,\%$\\
+Maximum energy, $\beta=1/2$, $\lambda=t$ & $2\sqrt2=2.828427$ & $2.8284271247$ & machine precision\\
+Total width at $\lambda=0.5t$, $2t$ ($q=377$) & $4|t-\lambda|=2,\ 4$ & $2.000000,\ 4.000000$ & $<5\times10^{-7}$\\
+$\xi$ at $\lambda=1.5,2,3$ & $2.466,\,1.443,\,0.910$ & $2.325,\,1.361,\,0.864$ & $-5.7,\,-5.6,\,-5.1\,\%$\\
+Anderson $\xi W^2$ ($W=1.5$--$5$) & $96$--$105$ & $94.0$--$101.5$ & see text\\
+TKNN equation, odd $q\le13$ & holds & $40$ of $40$ & none\\
+Net edge flow through gap $m$ & $m$ & $m$ for $|m|\le4$ & none\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%==============================================================================
+\section{Results}
+\label{sec:results}
+%==============================================================================
+\subsection{Localization}
+Table~\ref{tab:ipr} and Fig.~\ref{fig:ipr} show the mean $\IPR$ at $\phi=0$. For $\lambda<t$ the product $N\cdot\IPR$ is nearly independent of $N$ (the empty chain gives $3/2$, the value for standing waves, rather than $1$ for a flat profile), as expected for extended states. For $\lambda>t$ the $\IPR$ itself stops depending on $N$ (to $2\,\%$ between $N=144$ and $987$), as expected for localized states. At $\lambda=t$ neither holds. Between $N=144$ and $987$ the mean $\IPR$ falls as $N^{-0.53}$, and the Fourier analysis of Section~\ref{sec:dual}, with a different phase and a larger range of $N$, gives $-0.53$ again. We read this as a finite-size estimate $D_2\approx0.53$ of the correlation dimension of the critical states, consistent with multifractality, and we do not compare it to published values. Because these chains are finite, the change between regimes is a crossover that sharpens with $N$; we do not determine a transition point.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Mean inverse participation ratio (all eigenstates, $\phi=0$) and $N\cdot\IPR$.}
+\label{tab:ipr}
+\begin{tabular}{@{}c ccc ccc@{}}
+\toprule
+ & \multicolumn{3}{c}{mean $\IPR$} & \multicolumn{3}{c}{$N\cdot\IPR$}\\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+$\lambda/t$ & $N=144$ & $377$ & $987$ & $144$ & $377$ & $987$\\
+\midrule
+0   & 0.0103 & 0.0040 & 0.0015 & 1.490 & 1.497 & 1.499\\
+0.5 & 0.0169 & 0.0066 & 0.0025 & 2.431 & 2.488 & 2.512\\
+1.0 & 0.108  & 0.0651 & 0.0390 & 15.5  & 24.5  & 38.5\\
+1.5 & 0.555  & 0.548  & 0.545  & 79.9  & 207   & 538\\
+2.0 & 0.690  & 0.684  & 0.681  & 99.3  & 258   & 672\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{stage3_ipr.pdf}
+\caption{Mean $\IPR$ (left) and $N\cdot\IPR$ (right) against $\lambda/t$ for $N=144,377,987$. The curves coincide for $\lambda>t$ in the left panel and for $\lambda<t$ in the right panel; they separate in the other regime.}
+\label{fig:ipr}
+\end{figure}
+
+\runin{Localization length.} At $N=610$ the fitted lengths for $\lambda=1.5,2,3$ are $2.325,1.361,0.864$, against $2.466,1.443,0.910$ from Eq.~\eqref{eq:xi}. The ratios $0.943,0.944,0.949$ agree with one another to $0.6\,\%$, so the data follow the functional form $1/\ln(\lambda/t)$ closely, but our estimator reads $5$--$6\,\%$ low. We did not isolate the cause. The decay-rate fit is sensitive to the noise floor and to the fitting window, and since the median of local rates also ends up about $5\,\%$ below the known Anderson result (Section~\ref{sec:mc}), we believe the offset belongs to the estimator and not to the physics. A $5\,\%$ systematic should be added to any $\xi$ quoted here.
+
+\subsection{Spectrum: gaps and fractal structure}
+\runin{Gap labelling.} Table~\ref{tab:gaps} and Fig.~\ref{fig:gaps} show the gaps of the open $N=610$ chain at the critical point. The two largest gaps, each of size $1.685t$, sit at $\IDS=0.382$ and $0.618$, i.e.\ $\mathrm{frac}(\mp\beta)$ ($m=\mp1$). Here the positions are fixed by construction, and the test is whether a gap is found there. The mean level spacing is $0.0085t$. For $|m|\le4$ every gap exceeds it by at least a factor of $8$ and we regard these gaps as resolved. For larger $|m|$ the gaps shrink to $0.01$--$0.05t$, comparable to the spacing, and the test is no longer meaningful at this $N$ (we list labels up to $|m|=8$ in the data files only for completeness). The sizes of the $\pm m$ gaps differ for $|m|\ge2$ because the open chain has edge states that sit inside some gaps and split them. Gap sizes of a single open chain are therefore not bulk values; positions are reliable, sizes only roughly so.
+
+For small $\lambda$ the $m=\pm1$ gaps follow the Bragg estimate $2\lambda$ of Section~\ref{sec:theory}: $0.178$ and $0.200$ at $\lambda=0.1$, $0.554$ and $0.592$ at $\lambda=0.3$, against $0.2$ and $0.6$. The gap falls progressively below $2\lambda$ as higher-order terms enter ($1.517$ against $1.7$ at $\lambda=0.85$).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Gaps of the open $N=610$ chain at $\lambda=t$ and $\phi=0$, at $\IDS=\mathrm{frac}(m\beta)$ for $|m|\le4$.}
+\label{tab:gaps}
+\begin{tabular}{@{}rcccc@{}}
+\toprule
+$m$ & $\mathrm{frac}(m\beta)$ & gap $/t$ & lower edge & upper edge\\
+\midrule
+$1$  & 0.618 & 1.685 & $0.189$ & $1.874$\\
+$-1$ & 0.382 & 1.685 & $-1.874$ & $-0.189$\\
+$2$  & 0.236 & 0.170 & $-2.164$ & $-1.994$\\
+$-2$ & 0.764 & 0.300 & $1.992$ & $2.291$\\
+$3$  & 0.854 & 0.122 & $2.394$ & $2.516$\\
+$-3$ & 0.146 & 0.147 & $-2.516$ & $-2.369$\\
+$4$  & 0.472 & 0.122 & $-0.136$ & $-0.013$\\
+$-4$ & 0.528 & 0.075 & $0.061$ & $0.136$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{stage2_dos_gaps.pdf}
+\caption{$N=610$, $\lambda=t$: integrated density of states (left), density of states (centre) and gap size against $\IDS$ (right). The gap-size peaks sit at $\mathrm{frac}(m\beta)$ and are labelled by $m$.}
+\label{fig:gaps}
+\end{figure}
+
+\runin{Band widths.} Summing the band widths of Fibonacci approximants (up to $q=377$) gives $2.000000$ at $\lambda=0.5t$ and $4.000000$ at $\lambda=2t$, equal to $4|t-\lambda|$ \citep{Last1994} to six digits. At $\lambda=t$ the total width at $q=377$ is $0.0247$, and a power-law fit gives $W\propto q^{-1.001}$ with $qW=9.334\pm0.014$ (fit uncertainty only). A width that falls as $1/q$ is consistent with a spectrum of zero measure at the critical point. It does not prove it. Fig.~\ref{fig:butterfly} shows the spectra of all $359$ approximants with $q\le34$ ($8246$ bands), the Hofstadter butterfly \citep{Hofstadter1976}, in which our chains form a one-parameter family.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\linewidth]{stage4_butterfly.pdf}
+\caption{Left: spectra of all rational approximants $p/q$, $q\le34$, at $\lambda=t$ (energy against $\beta=p/q$). Right: total band width of Fibonacci approximants against $q$ at $\lambda/t=0.5,1,2$; dashed lines are $4|1-\lambda|$ and $9.33/q$.}
+\label{fig:butterfly}
+\end{figure}
+
+\subsection{Chern numbers and edge states}
+\runin{Bulk.} For all $40$ approximants with odd $q\le13$ at $\lambda=t$ the unwrapped Zak phase winds by an integer for each band, the windings of the $q$ bands sum to zero, and the gap Chern numbers satisfy Eq.~\eqref{eq:tknn} with $|\nu|<q/2$. Examples (Fig.~\ref{fig:zak}): $\beta=1/3$ has band windings $(-1,2,-1)$ and gap numbers $(1,-1)$; $\beta=3/5$ has $(-2,3,-2,3,-2)$ and $(2,-1,1,-2)$; $\beta=1/5$ has $(-1,-1,4,-1,-1)$ and $(1,2,-2,-1)$. At $\phi=0$ the potential is inversion symmetric, which quantizes the Zak phase to $0$ or $\pi$; for $\beta=1/3$ we find $(\pi,\pi,0)$. The integer rule is a non-trivial check because each winding comes from sampled eigenvectors, band by band, and nothing in the code imposes it. It concerns approximants, not irrational $\beta$ itself.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\linewidth]{stage5_zak.pdf}
+\caption{Unwrapped Zak phase ($/2\pi$) of each band against $\phi$ at $\lambda=t$, for $\beta=1/3$ (left) and $3/5$ (right). The integer winding of each band is given in the legend.}
+\label{fig:zak}
+\end{figure}
+
+\runin{Edge states.} Table~\ref{tab:edge} lists, for $N=89$, how many left- and right-end edge levels cross the centre of each gap $m$ upward and downward during one cycle of $\phi$. Net left-end flow equals $m$ and net right-end flow equals $-m$ in all eight gaps with $|m|\le4$; the net flows for $N=233$ are the same, and reversing the direction of $\phi$ reverses all signs. No crossing was ambiguous in the sense defined in Section~\ref{sec:methods}: every level that crossed a gap centre had $|w|>0.5$, and no two crossed within one $\phi$ step. This is the bulk--boundary correspondence of the Thouless pump (Fig.~\ref{fig:edge}). In the narrow $m=\pm4$ gaps ($0.12t$) the gross count is $5+1$ crossings with net $4$. The gross count is not topological and the net is, so the extra pair is not a contradiction. Edge levels were identified with a weight threshold; a different $L$ or cutoff could change which levels are classified, and no test of robustness against disorder was made.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Edge-level crossings of gap centres in one $\phi$ cycle ($N=89$, $\lambda=t$, $L=10$, $|w|>0.5$). Net $=$ up $-$ down.}
+\label{tab:edge}
+\begin{tabular}{@{}rcccccc@{}}
+\toprule
+$m$ & gap $/t$ & left up/down & right up/down & net left & net right\\
+\midrule
+$1$  & 1.685 & 1/0 & 0/1 & $+1$ & $-1$\\
+$-1$ & 1.685 & 0/1 & 1/0 & $-1$ & $+1$\\
+$2$  & 0.332 & 2/0 & 0/2 & $+2$ & $-2$\\
+$-2$ & 0.332 & 0/2 & 2/0 & $-2$ & $+2$\\
+$3$  & 0.147 & 3/0 & 0/3 & $+3$ & $-3$\\
+$-3$ & 0.147 & 0/3 & 3/0 & $-3$ & $+3$\\
+$4$  & 0.122 & 5/1 & 1/5 & $+4$ & $-4$\\
+$-4$ & 0.122 & 1/5 & 5/1 & $-4$ & $+4$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\linewidth]{stage6_edge_states.pdf}
+\caption{Left: spectrum of an open chain ($N=89$, $\lambda=t$) against $\phi$. Edge states at the left end are black, at the right end grey, and bulk states light grey. Right: net upward crossings against gap label $m$, with the lines $\pm m$.}
+\label{fig:edge}
+\end{figure}
+
+\subsection{Disorder and Monte Carlo}
+\label{sec:mc}
+\runin{Anderson ensemble.} The mean $\IPR$ of random chains saturates at large $N$ for $W=1,2,4$ (for $W=1$ only above $N\approx800$, since $\xi\approx100$ sites), while for the AAH chain at $\lambda=0.5t$ it keeps falling as $1/N$ (Fig.~\ref{fig:anderson}, left): disorder localizes at any strength, and the quasiperiodic potential only above a threshold. Table~\ref{tab:xi} gives $\xi(W)$. A log-log fit gives $\xi\propto W^{-1.954}$, close to the theoretical $-2$. The product $\xi W^2$ lies between $94$ and $101.5$, i.e.\ $3$--$11\,\%$ below $105$ and compatible with $96$. This is of a size comparable to our estimator bias ($5$--$6\,\%$). At $W=1.5$ the localization length ($42$ sites) is no longer small against $N=610$, and the value there is the lowest, but we cannot separate that finite-size effect from the estimator bias.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Anderson localization length ($N=610$, $M=40$ chains per $W$, states with $|E|<0.5t$). The error is the standard error of the mean.}
+\label{tab:xi}
+\begin{tabular}{@{}cccc@{}}
+\toprule
+$W/t$ & $\xi$ & s.e. & $\xi W^2$\\
+\midrule
+1.5 & 41.8 & 0.63 & 94.0\\
+2.0 & 24.7 & 0.41 & 98.7\\
+3.0 & 11.16 & 0.19 & 100.4\\
+4.0 & 6.12 & 0.06 & 97.9\\
+5.0 & 4.06 & 0.05 & 101.5\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\linewidth]{stage7_anderson.pdf}
+\caption{Left: mean $\IPR$ against $N$ for Anderson disorder (error bars: standard error) and the AAH chain at $\lambda=0.5t$ (open circles). Right: localization length against $W$, with $105/W^2$ (dashed).}
+\label{fig:anderson}
+\end{figure}
+
+\runin{Error scaling.} For the phase average of the critical-chain $\IPR$ ($N=144$) the uniform-grid reference is $0.112378$ and the Monte Carlo estimate with $M=1600$ random phases is $0.112354\pm0.000100$, consistent. The rms error of block means follows $\hat\sigma/\sqrt M$ up to $M=80$ and then exceeds it (Table~\ref{tab:mcerr}). At $M=320$ there are only $40$ blocks, so the measured rms error is itself uncertain by about $10\,\%$ ($1/\sqrt{2\times40}$), and the reference carries its own small error; we do not claim a deviation from $M^{-1/2}$. For a smooth periodic integrand a uniform grid is far more efficient than Monte Carlo, and this study illustrates the error law only.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Random-phase Monte Carlo: rms error of block means against the prediction $\hat\sigma/\sqrt M$ (units of $10^{-4}$).}
+\label{tab:mcerr}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+$M$ & 10 & 20 & 40 & 80 & 160 & 320\\
+\midrule
+rms error & 13.0 & 9.2 & 6.3 & 4.5 & 3.3 & 2.7\\
+$\hat\sigma/\sqrt M$ & 12.5 & 8.8 & 6.3 & 4.4 & 3.1 & 2.2\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The second study needs a caution about how to read it. The standard error of $\xi$ ($W=3t$), computed on the first $M$ of $200$ realizations, falls from $0.75$ at $M=5$ to $0.064$ at $M=200$ with a log-log slope of $-0.66$, steeper than $-1/2$ (Fig.~\ref{fig:mc}, left). The reason is that $\hat\sigma$ itself drifts from $1.7$ at $M=5$ to $0.91$ at $M=200$. The subsets are nested and come from one run, so the curve illustrates the uncertainty of $\hat\sigma$ at small $M$. It is not a measurement of the scaling law, and we did not repeat it with other seeds.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.8\linewidth]{stage7_mc_convergence.pdf}
+\caption{Left: standard error of $\xi$ ($W=3t$) against the number of realizations; the dashed line uses the final $\hat\sigma$. Right: rms error of the random-phase estimate against $M$, with $\hat\sigma/\sqrt M$.}
+\label{fig:mc}
+\end{figure}
+
+\subsection{Fourier-space duality}
+\label{sec:dual}
+Table~\ref{tab:dual} gives the exponents $s$ of $\langle\IPR\rangle\propto N^{s}$ in real and momentum space. They exchange between $\lambda=0.5t$ and $\lambda=2t$ and coincide at $\lambda=t$, where both are close to $-0.53$: an extended state in $x$ ($s_x=-1$) is localized in $k$ ($s_k\approx0$), and vice versa. In momentum space a $\lambda=0.5t$ eigenstate is a short comb of peaks at the dual-lattice momenta $\pm k_0+2\pi\beta m$ (Fig.~\ref{fig:dualstates}), as the duality predicts. This is qualitative evidence for self-duality. We do not claim an exact identity $\IPR_k(\lambda)=\IPR_x(t^2/\lambda)$, which we did not test: a standing wave on an open chain contains both $+k$ and $-k$, which alters the constants.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Exponents of the mean $\IPR$ in real ($s_x$) and momentum ($s_k$) space ($s=-1$ extended, $s=0$ localized).}
+\label{tab:dual}
+\begin{tabular}{@{}cccl@{}}
+\toprule
+$\lambda/t$ & $s_x$ & $s_k$ & reading\\
+\midrule
+0.5 & $-1.010$ & $-0.030$ & extended in $x$, localized in $k$\\
+1.0 & $-0.532$ & $-0.533$ & critical in both\\
+2.0 & $-0.004$ & $-0.997$ & localized in $x$, extended in $k$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\linewidth]{stage8_duality_states.pdf}
+\caption{One eigenstate at $\lambda=0.5t$ (top) and $2t$ (bottom), $N=987$: real space (left, log scale) and momentum space (right). Ticks mark predicted dual-lattice momenta.}
+\label{fig:dualstates}
+\end{figure}
+
+%==============================================================================
+\section{Discussion}
+\label{sec:discussion}
+%==============================================================================
+The numerics reproduce, with a short transparent code, the three principal properties of the AAH chain: a self-dual localization transition without mobility edge, a Cantor-like spectrum with gaps at $\mathrm{frac}(m\beta)$ and total width $4|t-\lambda|$, and quantized Chern numbers with edge-state flow equal to the gap label. Where an exact comparison exists (Table~\ref{tab:checks}) the agreement is at machine precision for algebraic checks and within a few percent, with a known cause, for the localization lengths.
+
+The conclusions are limited in the following ways.
+
+\runin{One $\beta$, few phases.} All results use the golden number, with $\phi=0$ in the localization and spectral analyses and $\phi=0.3$ in the Fourier analysis. The rigorous statements require $\beta$ to be Diophantine, and numbers that are very well approximated by fractions may behave differently.
+
+\runin{Finite size.} Chains have at most $1600$ sites. The transition at $\lambda=t$ appears as a crossover, and the exponent $-0.53$ is a finite-size value from which we draw no conclusion about critical exponents.
+
+\runin{Estimators.} The localization-length estimator is biased low by $5$--$6\,\%$. Gap sizes in open chains are contaminated by edge states, and the edge-state classification uses a threshold. Edge flow was tested for $N=89$ and $233$ and $|m|\le4$ only.
+
+\runin{Topology on approximants.} Chern numbers are computed for rational approximants with $q\le13$. Their overall sign depends on the orientation conventions for $(k,\phi)$ (Appendix~B); magnitudes and relative signs do not.
+
+\runin{Statistics.} The random-phase test has about $10\,\%$ uncertainty at the largest $M$, and the ensemble convergence curve comes from a single run.
+
+\runin{Scope.} The model has one orbital per site, one particle and no interactions; its relation to twisted bilayer graphene is the shared idea of competing length scales, nothing more.
+
+Natural extensions are to add weak random disorder to the AAH potential and test the robustness of the edge-state flow, to average over $\phi$ to remove edge contamination from gap sizes, and to repeat the study for other values of $\beta$, and with interactions.
+
+%==============================================================================
+\section{Conclusions}
+%==============================================================================
+We have measured the localization, spectral and topological properties of the golden-mean Aubry--Andr\'e--Harper chain and compared each with the corresponding exact or rigorous result. The participation ratio separates extended, critical and localized regimes at $\lambda=t$, with $\langle\IPR\rangle\propto N^{-0.53}$ at the critical point. The localization length follows $1/\ln(\lambda/t)$ up to a $5$--$6\,\%$ estimator deficit. Gaps open at $\mathrm{frac}(m\beta)$ and the total spectral width follows $4|t-\lambda|$ away from the critical point and $9.33/q$ at it. Chern numbers of all odd-$q$ approximants up to $13$ satisfy the TKNN equation, and the edge-state flow equals the gap label for $|m|\le4$. An Anderson-disorder ensemble gives $\xi W^2\approx100$ and Fourier-space exponents exchange as the duality requires. These are finite computations. They confirm results that are established by theory, and they show how closely finite chains of a few hundred to a thousand sites follow them.
+
+\subsection*{Data and code availability}
+Code, data (CSV) and figures are in the public repository at \url{https://github.com/charliew0707/Moire_1D_ToyModel}. Each figure and table is produced by one script (Appendix~A).
+
+\subsection*{Acknowledgements}
+This work was done as a capstone for an audited computational-physics course following M.~Newman's \emph{Computational Physics}. The code was developed with the help of an AI assistant (Claude); the author ran, tested and committed every stage.
+
+\printrefs
+
+%==============================================================================
+\appendix
+\small
+\section{Reproducing the results}
+%==============================================================================
+Install with \code{uv sync}. Each script writes CSV files to \code{data/} and figures to \code{figures/}; \code{--eigensolver} selects our solver (\code{own}) or the library (\code{scipy}; the default for Stages 7 and 8). Tests: \code{uv run python -m tests.test\_stageN}.
+
+\begin{center}\footnotesize
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+Stage & Command (\code{uv run python -m ...}) & Main options\\
+\midrule
+1 & \code{scripts.stage1\_eigensolver} & solver accuracy and timing\\
+2 & \code{scripts.stage2\_spectrum} & \code{--eigensolver}, \code{--integrator}, \code{--n-gaps}\\
+3 & \code{scripts.stage3\_localization} & \code{--eigensolver}, \code{--fit}, \code{--sizes}, \code{--n-xi}, \code{--phi}\\
+4 & \code{scripts.stage4\_butterfly} & \code{--lam}, \code{--qmax}, \code{--q-fib}, \code{--grid}\\
+5 & \code{scripts.stage5\_zak} & \code{--lam}, \code{--M}, \code{--qmax}\\
+6 & \code{scripts.stage6\_edge\_states} & \code{--N}, \code{--lam}, \code{--n-phi}, \code{--L}, \code{--m-max}, \code{--eigensolver}\\
+7 & \code{scripts.stage7\_montecarlo} & \code{--seed}, \code{--M}, \code{--W}, \code{--sizes}, \code{--n-pool}, \code{--eigensolver}\\
+8 & \code{scripts.stage8\_duality} & \code{--lams}, \code{--sizes}, \code{--phi}, \code{--eigensolver}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+%==============================================================================
+\section{Zak phase, Berry curvature and sign conventions}
+%==============================================================================
+Let $|u_{k,\phi}\rangle$ be a band's Bloch vector on the torus $(k,\phi)$, $k\in[0,2\pi/q)$, and define $A_k=\ii\langle u|\partial_ku\rangle$, $A_\phi=\ii\langle u|\partial_\phi u\rangle$ and the Berry curvature $F=\partial_kA_\phi-\partial_\phi A_k$. The Zak phase $\gamma_{\mathrm Z}(\phi)=\oint A_k\,\dd k$ varies with $\phi$ as
+\[
+\frac{\dd\gamma_{\mathrm Z}}{\dd\phi}=\oint\partial_\phi A_k\,\dd k=\oint\big(\partial_kA_\phi-F\big)\dd k=-\oint F\,\dd k,
+\]
+in a gauge smooth and periodic in $k$, since $\oint\partial_kA_\phi\,\dd k=0$. Integrating over $\phi\in[0,2\pi]$ gives $\gamma_{\mathrm Z}(2\pi)-\gamma_{\mathrm Z}(0)=-\iint F\,\dd k\,\dd\phi=-2\pi C^{F}$ (the integer is the Chern number $C^{F}$). The discrete formula~\eqref{eq:zak} approximates $\oint A_k\,\dd k$ with the same sign, since $\langle u_j|u_{j+1}\rangle\approx1-\ii A_k\,\delta k$. Hence the winding $C_{\mathrm w}$ computed from the unwrapped Zak phase equals $-C^F$, and the gap Chern number $\nu_r=-\sum_{b\le r}C_{\mathrm w,b}=\sum_{b\le r}C^F_b$ is the standard TKNN sum of Berry-curvature Chern numbers. Reversing $\phi\to-\phi$ flips the sign of $F$ and so of every $\nu$. With the conventions of this paper the computed $\nu_r$ satisfy Eq.~\eqref{eq:tknn} as written, and the net upward flow of left-end edge levels through gap $m$ equals $m$ for increasing $\phi$.
+
+\end{document}
