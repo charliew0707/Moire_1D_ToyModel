@@ -1,100 +1,115 @@
 # Moiré 1D Toy Model
 
-What happens to an electron when two repeating patterns don't line up? This project computes the answer for the simplest case I could find, and builds the numerical tools from scratch to do it.
+A small Python toolkit for exploring the **Aubry–André–Harper (AAH) chain**: a one-dimensional
+tight-binding model with a quasi-periodic, moiré-type potential. Despite its simplicity, the model
+shows localization, a fractal energy spectrum (the Hofstadter butterfly) and topological edge states.
 
-Charlie Wade, MS, City College of New York
-Final project for a computational physics course based on Mark Newman's *Computational Physics*.
+I built it as the capstone for a computational-physics course that follows Mark Newman's
+*Computational Physics*. The core numerical methods (the eigensolvers, integration, fitting and
+so on) are written from scratch in plain NumPy and kept short and well commented. Each one can be
+swapped for its SciPy/NumPy counterpart with a command-line flag, which makes the library version
+a cross-check on the hand-written one.
 
-## The idea
+## The model
 
-If you lay two grids on top of each other with slightly different spacings, a new, much larger pattern appears. That's a moiré pattern. In twisted bilayer graphene, a moiré pattern like this changes the electronic behavior so dramatically that at a particular "magic" twist angle the material can become a superconductor.
+An open chain of N sites with Hamiltonian
 
-I wanted to see the core of that idea in the simplest setting possible. So this project looks at a single electron hopping along a one-dimensional row of atoms. The energy of each site rises and falls like a cosine wave, but the wave's period doesn't match the spacing of the atoms. This is called the Aubry–André–Harper model. When the mismatch is an irrational number (I use the golden ratio), the pattern never repeats. There is no repeating unit, no band-structure formula, and no way to write down the energy levels. You have to compute them.
-
-## What you find when you compute them
-
-Even in one dimension, the model does a lot:
-
-- **The electron can get stuck.** If the cosine is weak, the electron spreads across the whole chain. If it's strong, the electron is trapped near one spot. The switch happens at exactly one value of the strength, and that value is known exactly, so it makes a good test of the code.
-- **The energy levels form a fractal.** The allowed energies have gaps, and gaps inside the gaps, forever. Plot them against the mismatch and you get the famous Hofstadter butterfly.
-- **Special states live at the ends of the chain.** On a finite chain, some states sit at the two ends with energies inside the gaps. They are tied to a quantized number that can be computed, and which comes from a hidden second dimension of the problem.
-
-## What this project is, and isn't
-
-This is a numerical methods project first. Everything important is written by hand: the eigenvalue solvers, integration, differentiation, interpolation, curve fitting, Fourier transforms, and Monte Carlo sampling. The only libraries doing real work are numpy, scipy and pandas for arrays and data, and matplotlib and seaborn for plots. Every result is checked against a case with a known answer.
-
-It is not a model of twisted bilayer graphene. The chain has no Dirac cones, no two-dimensional structure and no interactions between electrons. It borrows the moiré idea and nothing more.
-
-## How the project is organized
-
-The work is split into seven stages. Each has its own script and its own tests.
-
-1. Eigenvalue solvers: a QR algorithm for the chain and a Jacobi method for small matrices. **(done)**
-2. How the energy levels change as the cosine gets stronger, and where the gaps are.
-3. Measuring how spread out or trapped an electron is, and how far a trapped one reaches.
-4. The Hofstadter butterfly.
-5. The Zak phase, a quantity that tells you whether a band is topological.
-6. The edge states, and counting how they cross the gaps.
-7. Monte Carlo: random disorder instead of a cosine, to see how it compares.
-
-I'll update this list as stages are finished.
-
-## Using your own code or the library's
-
-By default, every numerical method is my own code. Each one can be switched to the numpy or scipy version from the command line, which is useful both for speed and for checking that my code gives the same answer.
-
-```bash
-uv run python -m scripts.stage1_eigensolver                      # my QR solver (default)
-uv run python -m scripts.stage1_eigensolver --eigensolver scipy  # the library's solver
+```
+H = -t (hopping between neighbours) + 2 λ cos(2π β n + φ) (on-site potential)
 ```
 
-For scale: on a 987-site chain, my solver takes about 4 seconds and the library's takes about 0.05. The answers agree to about 14 decimal places.
+with β = (√5 − 1)/2, the golden mean. The ratio λ/t controls everything:
 
-## Running it
+- **λ < t**: states are extended over the whole chain
+- **λ = t**: the critical point, where the spectrum is a Cantor set
+- **λ > t**: all states are localized
 
-You'll need [uv](https://docs.astral.sh/uv/) and Python 3.13.
+## What the code does
 
-```bash
+Eight scripts, one per stage, each writing CSV tables to `data/` and black-and-white figures to `figures/`:
+
+| Stage | Script | What it looks at |
+|------:|--------|------------------|
+| 1 | `stage1_eigensolver` | Accuracy and cost of the hand-written eigensolver |
+| 2 | `stage2_spectrum` | Spectrum versus λ, density of states, gaps |
+| 3 | `stage3_localization` | Inverse participation ratio and localization length |
+| 4 | `stage4_butterfly` | The fractal band structure from periodic approximants |
+| 5 | `stage5_zak` | Zak phases and Chern numbers |
+| 6 | `stage6_edge_states` | Edge states crossing the gaps as the phase φ varies |
+| 7 | `stage7_montecarlo` | Random (Anderson) disorder and Monte Carlo error estimates |
+| 8 | `stage8_duality` | Aubry–André duality seen with the Fourier transform |
+
+## Who it is for
+
+- Students in a computational-physics course who want to see these methods in readable code
+- Instructors who want a worked example that ties numerics to real physics
+- Anyone curious about localization or topology in quasi-periodic systems
+
+You need basic Python and some quantum mechanics. No prior knowledge of the model is assumed;
+the reports below explain it.
+
+## Getting started
+
+You need Python 3 and the packages NumPy, SciPy, pandas, matplotlib, seaborn and pytest.
+The project uses [uv](https://docs.astral.sh/uv/):
+
+```
 git clone https://github.com/charliew0707/Moire_1D_ToyModel.git
 cd Moire_1D_ToyModel
 uv sync
+uv run python -m pytest -q
 ```
 
-Run the tests:
-
-```bash
-uv run python -m tests.test_stage1
-```
-
-Run a stage:
-
-```bash
-uv run python -m scripts.stage1_eigensolver
-```
-
-Add `--help` to any script to see its options. Data are saved as CSV files in `data/` and figures as PDFs in `figures/`.
-
-## What's where
+All tests should pass. Then run any stage from the repository folder:
 
 ```
-moire/      the library: eigenvalue solvers, the Hamiltonians, shared plot style
-scripts/    one script per stage
-tests/      checks against known answers
-data/       output data
-figures/    output figures
-paper/      the written report (LaTeX)
+uv run python -m scripts.stage3_localization
 ```
 
-## Who this is for
+Add `--help` to see the options of a script. Most scripts take `--eigensolver own` (our code,
+the default for the smaller stages) or `--eigensolver scipy` (the library, faster for big
+systems). Without uv, install the packages with pip and use `python` in place of `uv run python`.
 
-Anyone learning computational physics who would like to see numerical methods applied to something more interesting than a textbook exercise. Anyone curious how localization, fractals and topology can show up in a simple model. And anyone who wants to rerun the calculations with different numbers: every parameter is an option you can change, and the code is commented so it can be read.
+You can also use the library directly:
 
-## References
+```python
+from moire.models import aah_chain
+from moire.linalg import eigh_tridiagonal
+from moire.observables import ipr
 
-- S. Aubry and G. André, *Ann. Israel Phys. Soc.* **3**, 133 (1980).
-- P. G. Harper, *Proc. Phys. Soc. A* **68**, 874 (1955).
-- D. R. Hofstadter, *Phys. Rev. B* **14**, 2239 (1976).
-- J. Zak, *Phys. Rev. Lett.* **62**, 2747 (1989).
-- Y. E. Kraus et al., *Phys. Rev. Lett.* **109**, 106402 (2012).
-- R. Bistritzer and A. H. MacDonald, *Proc. Natl. Acad. Sci. USA* **108**, 12233 (2011).
-- M. Newman, *Computational Physics* (2013).
+d, e = aah_chain(N=377, lam=2.0)
+E, Z = eigh_tridiagonal(d, e, method="own")   # or method="scipy"
+print(ipr(Z).mean())
+```
+
+## The reports
+
+Three PDFs in `paper/` go with the code (LaTeX sources are alongside):
+
+- **`explainer.pdf`**: the physics explained from the ground up, with worked examples
+- **`capstone.pdf`**: the project written as a research-style paper: methods, benchmarks, results
+- **`manual.pdf`**: the code and user manual: every technique used, how to run each stage, what to expect
+
+## Repository layout
+
+```
+moire/       the library (models, eigensolvers, observables, topology, Monte Carlo, ...)
+scripts/     the eight stage scripts, plus make_schematics.py
+tests/       one test file per stage
+data/        CSV output of the scripts
+figures/     PDF figures
+paper/       the three reports (.tex and .pdf), shared style file and references
+```
+
+## Conventions
+
+- Energies are in units of the hopping t = 1, and the chain has open ends.
+- Eigenvalues come back in ascending order, and eigenvectors are the columns of the returned matrix.
+- Random numbers use a fixed seed, so Monte Carlo results repeat exactly.
+
+## Author
+
+Charlie Wade, MS student at The City College of New York (CCNY), CUNY.
+
+Thanks to the course and to Mark Newman's *Computational Physics*, which the methods follow.
+Parts of the code and writing were developed with the help of an AI assistant (Claude).
