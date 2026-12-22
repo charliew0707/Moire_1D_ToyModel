@@ -1,0 +1,350 @@
+% manual.tex -- Code and usage manual for the AAH moire-chain repository
+% Author: Charlie Wade, MS CCNY
+\documentclass[11pt]{article}
+\IfFileExists{common.tex}{\input{common}}{\input{paper/common}}
+\usepackage{fancyvrb}
+\fvset{fontsize=\small,frame=single,framesep=2mm,rulecolor=\color{black!50}}
+\newcommand{\cmd}[1]{\texttt{\detokenize{#1}}}
+\usepackage{xcolor}
+
+\begin{document}
+
+\reporttitle{Code and User Manual}{A computational toolkit for the Aubry--Andr\'e--Harper moir\'e chain}
+
+\section{What this code is}
+
+The repository is a small Python package, \cmd{moire}, plus eight command-line scripts, one
+per stage of the project. Together they study a one-dimensional tight-binding chain with a
+quasi-periodic (moir\'e-type) on-site potential,
+\begin{equation}
+  H_{mn} = -t\,(\delta_{m,n+1}+\delta_{m,n-1}) + 2\lambda\cos(2\pi\beta n+\phi)\,\delta_{mn},
+  \qquad \beta=\tfrac{\sqrt5-1}{2},
+\end{equation}
+the Aubry--Andr\'e--Harper (AAH) model. The scripts compute the spectrum, localization, the
+fractal band structure (the Hofstadter butterfly), topological invariants, edge states, and
+disorder averages, and they write the results as CSV tables and black-and-white PDF figures.
+The physics is explained in the companion physics explainer and in the capstone paper; this
+manual only says what the code does and how to run it.
+
+\medskip
+\begin{Verbatim}
+Moire_1D_ToyModel/
+  moire/       the library: models, solvers, observables (one file per topic)
+  scripts/     stage1_... to stage8_..., and make_schematics.py
+  tests/       test_stage1.py ... test_stage8.py   (69 tests)
+  data/        CSV output of the scripts
+  figures/     PDF figures made by the scripts
+  paper/       LaTeX sources and PDFs of the three reports
+  pyproject.toml, README.md
+\end{Verbatim}
+
+\paragraph{Conventions.} Energies are in units of the hopping $t=1$. The chain is open
+(hard walls). Eigenvalues are always returned in ascending order, and eigenvectors are the
+\emph{columns} of the returned matrix, so \cmd{H @ Z[:, j]} equals \cmd{E[j] * Z[:, j]}.
+Every script takes \cmd{--outdir} (default: the current folder) and writes into
+\cmd{data/} and \cmd{figures/} inside it.
+
+\section{Computational techniques used}
+
+Following the spirit of Newman's \emph{Computational Physics}, the core numerical methods are
+written from scratch in plain NumPy and kept short and commented. Each has a library
+counterpart (SciPy or NumPy), selectable with a flag, which serves as a cross-check and as a
+fast option. The techniques, grouped by purpose, are:
+
+\paragraph{Linear algebra (\cmd{moire/linalg.py}).}
+\begin{itemize}
+  \item \textbf{QR algorithm for a symmetric tridiagonal matrix.} The open chain is
+    tridiagonal. We iterate shifted QR steps, each carried out as a sequence of Givens
+    rotations that chase a ``bulge'' down the matrix. The shift is the Wilkinson shift (the
+    eigenvalue of the trailing $2\times2$ block nearest the corner), which gives very fast
+    convergence. When an off-diagonal element becomes negligible the matrix is
+    \emph{deflated}: the converged eigenvalue is removed and the iteration continues on the
+    smaller block. Eigenvectors are accumulated from the same rotations.
+  \item \textbf{Cyclic Jacobi method for a complex Hermitian matrix.} Used for the small
+    $q\times q$ Bloch matrices. Each step zeroes one off-diagonal pair with a $2\times2$
+    unitary rotation (a phase to make the element real, then an ordinary Jacobi rotation),
+    sweeping through all pairs until the off-diagonal norm is below tolerance.
+\end{itemize}
+
+\paragraph{Basic numerics (\cmd{moire/numerics.py}).} Trapezoidal and Simpson integration,
+central-difference derivatives, piecewise-linear interpolation, and least-squares straight-line
+fits.
+
+\paragraph{Spectral analysis (\cmd{moire/observables.py}).}
+\begin{itemize}
+  \item \textbf{Integrated density of states (IDS)} as a counting function of the computed
+    levels, and the \textbf{density of states (DOS)} as its derivative (smoothed with a
+    moving average) and, as a cross-check, by Gaussian broadening.
+  \item \textbf{Gap labelling:} gaps are located by interpolating the energy at which the IDS
+    equals $\mathrm{frac}(m\beta)$ for integer $m$.
+  \item \textbf{Rational approximants} $p/q$ of $\beta$ (including Fibonacci ratios), for
+    which the potential is periodic and Bloch's theorem gives $q$ bands from a $q\times q$
+    matrix. Band edges are found on a grid in $(k,\phi)$. Summing band widths shows the
+    spectrum becoming a Cantor set at $\lambda=t$.
+\end{itemize}
+
+\paragraph{Localization (\cmd{moire/observables.py}).} The inverse participation ratio
+$\mathrm{IPR}=\sum_n|\psi_n|^4$ of every eigenstate, and the localization length $\xi$
+obtained by fitting the exponential decay of $|\psi_n|^2$ on each side of the state's peak
+(least-squares line fit to $\ln|\psi_n|^2$), using the median over all states.
+
+\paragraph{Topology (\cmd{moire/topology.py}, \cmd{moire/edge.py}).}
+\begin{itemize}
+  \item \textbf{Zak phase:} the discrete Berry phase of a band around the Brillouin-zone
+    loop, computed from overlaps of eigenvectors at neighbouring $k$ points (a gauge-invariant
+    product of overlaps, with the twisted closing link). Its winding as $\phi$ goes from $0$
+    to $2\pi$ gives the band's \textbf{Chern number}; sums over bands are checked against the
+    TKNN Diophantine equation.
+  \item \textbf{Edge states:} the open chain is diagonalized for many values of $\phi$; each
+    eigenstate is classified by its weight on the first and last $L$ sites, and the net
+    number of edge levels crossing each gap per cycle is counted. It equals the gap label.
+\end{itemize}
+
+\paragraph{Monte Carlo (\cmd{moire/montecarlo.py}).}
+\begin{itemize}
+  \item \textbf{Ensemble averaging:} the Anderson chain (random on-site energies uniform in
+    $[-W/2,W/2]$) is generated many times with NumPy's seeded random generator, and the IPR
+    and $\xi$ are averaged.
+  \item \textbf{Error estimation:} standard error $\hat\sigma/\sqrt M$ of an average over $M$
+    samples, and a block-averaging study of how that error shrinks with $M$.
+  \item \textbf{Monte Carlo integration:} the average of the IPR over the phase $\phi$,
+    estimated from random phases and compared with a fine uniform grid.
+\end{itemize}
+
+\paragraph{Fourier analysis (\cmd{moire/duality.py}).} The fast Fourier transform of each
+eigenstate, the IPR in momentum space, locating the dominant momentum peaks, and measuring
+how far they lie from the dual lattice $\pm k_0+2\pi\beta m$. This shows the Aubry--Andr\'e
+duality directly: states extended in position are localized in momentum and vice versa.
+
+\paragraph{Programming practice.} The code is vectorized where it does not hurt clarity
+(batched Bloch matrices, moving averages by cumulative sums, FFTs), uses pandas to write the
+data, and uses matplotlib/seaborn with a fixed black-and-white style (\cmd{moire/plotting.py}).
+Each stage has a test file that checks the code against exact results and against the library.
+
+\section{Installation}
+
+You need Python 3 with NumPy, SciPy, pandas, matplotlib, seaborn and pytest. The repository
+uses \texttt{uv}; from a terminal:
+\begin{Verbatim}
+git clone https://github.com/charliew0707/Moire_1D_ToyModel.git
+cd Moire_1D_ToyModel
+uv sync
+\end{Verbatim}
+Without \texttt{uv}, install the packages with \texttt{pip install numpy scipy pandas
+matplotlib seaborn pytest} and replace \cmd{uv run python} by \cmd{python} below. Check the
+installation by running the test suite:
+\begin{Verbatim}
+uv run python -m pytest -q
+\end{Verbatim}
+All 69 tests should pass. (If \texttt{pytest} is not installed, \cmd{uv add --dev pytest}
+adds it.)
+
+\section{Running the code}
+
+Each stage is run as a module from the repository folder:
+\begin{Verbatim}
+uv run python -m scripts.stage2_spectrum
+\end{Verbatim}
+This prints a short summary of the key numbers to the terminal and writes its CSV files to
+\cmd{data/} and its figures to \cmd{figures/}, overwriting earlier versions. Use
+\cmd{--help} on any script to list its options, for example
+\cmd{uv run python -m scripts.stage3_localization --help}.
+
+\paragraph{Switching between our code and the library.} Scripts that diagonalize matrices take
+\cmd{--eigensolver own} (our QR or Jacobi code) or \cmd{--eigensolver scipy} (SciPy). The
+results agree to about $10^{-14}$; the library is much faster, so use it for larger systems.
+Stages 1, 2, 3 and 6 default to our code, and stages 7 and 8, which need very many
+diagonalizations, default to the library. Stage~2 and~3 have similar switches for
+integration, differentiation, interpolation and fitting (\cmd{--integrator},
+\cmd{--derivative}, \cmd{--interp}, \cmd{--fit}), each choosing \cmd{own} or the NumPy/SciPy
+version.
+
+\subsection{The eight stages}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}p{3.5cm}X@{}}
+\toprule
+Command (\cmd{scripts.}) & Question it answers & Main options (defaults) \\
+\midrule
+\cmd{stage1_eigensolver} & Is our solver accurate, and how does its cost grow with $N$?
+  & \cmd{--eigensolver} (own), \cmd{--sizes} (89 \dots\ 987), \cmd{--lam} (1), \cmd{--quick} \\
+\cmd{stage2_spectrum} & What are the spectrum, DOS and gaps versus $\lambda$?
+  & \cmd{--eigensolver}, \cmd{--n-gaps} (610), \cmd{--n-lam} (81), \cmd{--lam-max} (2), \cmd{--phi} (0) \\
+\cmd{stage3_localization} & Extended, critical or localized? Localization length?
+  & \cmd{--eigensolver}, \cmd{--sizes} (144 377 987), \cmd{--n-xi} (610), \cmd{--phi} (0) \\
+\cmd{stage4_butterfly} & What does the fractal spectrum look like?
+  & \cmd{--lam} (1), \cmd{--qmax} (34), \cmd{--q-fib} (377), \cmd{--grid} (5) \\
+\cmd{stage5_zak} & What are the Zak phases and Chern numbers?
+  & \cmd{--lam} (1), \cmd{--M} (100), \cmd{--qmax} (13) \\
+\cmd{stage6_edge_states} & How do edge states cross the gaps as $\phi$ varies?
+  & \cmd{--N} (89), \cmd{--lam} (1), \cmd{--n-phi} (601), \cmd{--L} (10), \cmd{--m-max} (4), \cmd{--eigensolver} \\
+\cmd{stage7_montecarlo} & How does random disorder compare, and how large is the statistical error?
+  & \cmd{--seed} (12345), \cmd{--M} (40), \cmd{--sizes}, \cmd{--W} (1.5 \dots\ 5), \cmd{--eigensolver} (scipy) \\
+\cmd{stage8_duality} & Does the Fourier transform swap localized and extended?
+  & \cmd{--lams} (0.5 1 2), \cmd{--sizes} (100 \dots\ 1600), \cmd{--phi} (0.3), \cmd{--eigensolver} (scipy) \\
+\bottomrule
+\end{tabularx}
+\caption{The stage scripts. All also accept \cmd{--outdir}. \cmd{make_schematics} (option
+\cmd{--outdir}) draws the four explanatory sketches used in the reports.}
+\end{table}
+
+To run everything in order:
+\begin{Verbatim}
+uv run python -m scripts.stage1_eigensolver
+uv run python -m scripts.stage2_spectrum
+uv run python -m scripts.stage3_localization
+uv run python -m scripts.stage4_butterfly
+uv run python -m scripts.stage5_zak
+uv run python -m scripts.stage6_edge_states
+uv run python -m scripts.stage7_montecarlo
+uv run python -m scripts.stage8_duality
+\end{Verbatim}
+Some stages (especially 3 with our own solver) take a few minutes. A smaller, quicker version
+of any stage is obtained by reducing sizes, for example
+\cmd{--sizes 144 377} in stage~3, or by adding \cmd{--eigensolver scipy}.
+
+\section{What to expect}
+
+Each stage reproduces a known result. If your output differs substantially from the numbers
+below, something is wrong (see Section~\ref{sec:trouble}).
+
+\begin{description}
+  \item[Stage 1.] Eigenvalues of our solver agree with SciPy to about $10^{-14}$; residuals
+    $\lVert H\psi-E\psi\rVert$ and orthogonality errors are also about $10^{-14}$. Our solver is
+    far slower than the library, and its cost grows roughly as $N^{2}$ with eigenvectors.
+  \item[Stage 2.] At $\lambda=t$ the spectrum has gaps at $\mathrm{IDS}=\mathrm{frac}(m\beta)$.
+    For small $\lambda$ the first gap is $2\lambda$ (Bragg).
+  \item[Stage 3.] $N\cdot\mathrm{IPR}$ is independent of $N$ for $\lambda<t$ (extended); IPR is
+    independent of $N$ for $\lambda>t$ (localized); at $\lambda=t$ it falls as about $N^{-0.5}$
+    (critical). Fitted $\xi$ is about 94--95\% of the exact $1/\ln(\lambda/t)$, a bias of the
+    fitting window.
+  \item[Stage 4.] The butterfly figure; at $\lambda=t$ the total band width of the Fibonacci
+    approximants falls as $9.33/q$, so the spectrum is a Cantor set of zero total width.
+  \item[Stage 5.] Chern numbers are integers, sum to zero over bands, and satisfy the TKNN
+    equation for every odd $q\le13$ (the script prints \cmd{40 of 40}).
+  \item[Stage 6.] The net number of left-end edge states crossing the gap labelled $m$ per cycle
+    of $\phi$ equals $m$ (and $-m$ at the right end), for $|m|\le4$.
+  \item[Stage 7.] Anderson disorder localizes every state for any $W>0$, and
+    $\xi W^2\approx100$ at the band centre. The statistical error shrinks as $1/\sqrt M$.
+    With the fixed seed, repeated runs give identical numbers.
+  \item[Stage 8.] IPR exponents (in $x$ / in $k$): about $-1/0$ for $\lambda=0.5$,
+    $-0.53/-0.53$ at $\lambda=1$, and $0/-1$ for $\lambda=2$.
+\end{description}
+
+\section{Using the library in your own scripts}
+
+The modules can be imported directly. This example diagonalizes a localized chain and
+measures its IPR and localization length:
+\begin{Verbatim}
+import numpy as np
+from moire.models import aah_chain
+from moire.linalg import eigh_tridiagonal
+from moire.observables import ipr, localization_length
+
+d, e = aah_chain(N=377, lam=2.0)             # diagonal and off-diagonal of H
+E, Z = eigh_tridiagonal(d, e, method="own")  # or method="scipy"
+print(ipr(Z).mean())                          # mean inverse participation ratio
+xi, n_rates = localization_length(Z)          # about 1/ln(2) = 1.44, within ~6%
+\end{Verbatim}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}p{4.4cm}X@{}}
+\toprule
+Module & Main functions & Purpose \\
+\midrule
+\cmd{models} & \cmd{aah_chain}, \cmd{bloch_hamiltonian}, \cmd{bloch_batch} & Open chain $(d,e)$; $q\times q$ Bloch matrices \\
+\cmd{linalg} & \cmd{eigh_tridiagonal}, \cmd{eigh_hermitian} & Own and library eigensolvers (\cmd{method=}) \\
+\cmd{numerics} & \cmd{trapezoid}, \cmd{simpson}, \cmd{derivative}, \cmd{interp_linear}, \cmd{line_fit} & Integration, derivative, interpolation, fits \\
+\cmd{observables} & \cmd{ipr}, \cmd{localization_length}, \cmd{dos_from_ids}, \cmd{gap_label_table}, \cmd{band_edges} & Spectral and localization measures \\
+\cmd{topology} & \cmd{zak_phases}, \cmd{chern_numbers} & Zak phase and Chern numbers \\
+\cmd{edge} & \cmd{scan_open_chain}, \cmd{edge_weight}, \cmd{count_crossings} & Edge-state flow \\
+\cmd{montecarlo} & \cmd{anderson_chain}, \cmd{anderson_mean_ipr}, \cmd{standard_error} & Disorder averages and errors \\
+\cmd{duality} & \cmd{momentum_amplitudes}, \cmd{momentum_ipr} & Fourier-space analysis \\
+\cmd{plotting} & \cmd{set_style}, \cmd{save} & Black-and-white figure style \\
+\bottomrule
+\end{tabularx}
+\caption{Modules of the \cmd{moire} package. Every function has a docstring; use
+\cmd{help(function)} in Python.}
+\end{table}
+
+\section{Output files}
+
+Every CSV has a header row. The main files are listed below; figures have the same stage
+prefix in \cmd{figures/}.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+File (in \cmd{data/}) & Columns \\
+\midrule
+\cmd{stage1_timing_own/scipy} & N, solver, t\_values, err\_vs\_scipy, t\_vectors, residual, orthog \\
+\cmd{stage2_spectrum} & lam, level, E \\
+\cmd{stage2_dos} & E, IDS, DOS\_from\_IDS, DOS\_gaussian \\
+\cmd{stage2_gap_table} & m, ids, gap, lower, upper, centre \\
+\cmd{stage2_first_gap} & lam, gap\_m\_plus1, gap\_m\_minus1, bragg \\
+\cmd{stage3_ipr} & N, lam, mean\_ipr, N\_times\_ipr \\
+\cmd{stage3_xi} & lam, xi\_fit, xi\_exact, ratio, n\_rates \\
+\cmd{stage3_states} & site, psi2\_lam0.5, psi2\_lam1.0, psi2\_lam2.0 \\
+\cmd{stage4_bands_lam1} & p, q, beta, band, E\_min, E\_max \\
+\cmd{stage4_widths} & lam, p, q, width \\
+\cmd{stage5_chern} & p, q, chern, gaps, tknn\_ok \\
+\cmd{stage5_zak_special} & p, q, phi, band, gamma \\
+\cmd{stage5_zak_vs_phi} & p, q, phi, band, gamma\_unwrapped \\
+\cmd{stage6_edge_scan} & phi, level, E, edge\_weight \\
+\cmd{stage6_crossings} & m, E\_centre, gap, L\_up, L\_down, R\_up, R\_down, ambiguous, net\_left, net\_right, net\_left\_reversed \\
+\cmd{stage7_ipr_vs_N} & model, N, mean\_ipr, se \\
+\cmd{stage7_xi_vs_W} & W, xi, se, xi\_W2 \\
+\cmd{stage7_xi_error_vs_M} & M, se \\
+\cmd{stage7_phi_integral} & M, rms\_error, sigma\_over\_sqrtM \\
+\cmd{stage8_ipr_xk} & lam, N, ipr\_x, ipr\_k \\
+\cmd{stage8_exponents} & lam, slope\_x, slope\_k \\
+\bottomrule
+\end{tabularx}
+\caption{CSV files written by the stages.}
+\end{table}
+
+Read any of them with pandas, for example
+\cmd{pd.read_csv("data/stage3_ipr.csv")}.
+
+\section{Tests}
+
+\cmd{tests/} has one file per stage. They compare the code with exact results (free chain,
+duality, known IPR and Chern values), with SciPy, and with the sizes quoted in the reports.
+Run all with \cmd{uv run python -m pytest -q}, or one stage with
+\cmd{uv run python -m pytest -q tests/test_stage3.py}. After changing any module, rerun the
+tests before trusting new results.
+
+\section{Extending the code}
+
+\begin{itemize}
+  \item \textbf{Different potential.} Edit or copy \cmd{aah_chain} in \cmd{models.py}; it only
+    has to return the diagonal \cmd{d} and off-diagonal \cmd{e} of a tridiagonal matrix. Every
+    solver and observable works on the result.
+  \item \textbf{Different $\beta$ or phase.} \cmd{aah_chain} accepts the keywords \cmd{beta} and \cmd{phi};
+    the default $\beta$ is \cmd{GOLDEN} in \cmd{models.py}.
+  \item \textbf{A new observable.} Add a function to \cmd{observables.py} that takes the levels
+    \cmd{E} or the eigenvector matrix \cmd{Z} (columns are states), and add a test.
+  \item \textbf{A new stage.} Copy a script from \cmd{scripts/}, keep the same pattern
+    (\cmd{argparse} options, \cmd{--outdir}, CSV to \cmd{data/}, figure through
+    \cmd{plotting.save}), and add a test file.
+\end{itemize}
+
+\section{Troubleshooting}\label{sec:trouble}
+
+\begin{description}
+  \item[\cmd{ModuleNotFoundError: moire}.] Run commands from the repository folder, using
+    \cmd{python -m scripts.stageN_...} (with \cmd{-m}, no \cmd{.py}), not \cmd{python scripts/...}.
+  \item[Missing package.] Run \cmd{uv sync}, or install the packages with \texttt{pip}.
+  \item[A stage seems stuck.] Our own solver is slow for large $N$. Use
+    \cmd{--eigensolver scipy} or smaller \cmd{--sizes}.
+  \item[Figures differ slightly from the reports.] Library versions change plot details;
+    the CSV numbers should agree to many digits (Monte Carlo numbers exactly, since the seed is
+    fixed).
+  \item[Tests fail after an edit.] Read the failing test's name; each states what it checks
+    (for example \cmd{test_net_flow_equals_gap_label}).
+\end{description}
+
+\end{document}
